@@ -359,6 +359,13 @@ namespace {
             0x20,
             createManager< AreaObjMgr >,
         },
+#ifdef TARGET_KRP
+        {
+            "ScreenTintArea",
+            0x10,
+            createManager< AreaObjMgr >,
+        },
+#endif
     };
 };  // namespace
 

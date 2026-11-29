@@ -19,6 +19,7 @@
 
 #ifdef TARGET_KRP
 #include <Karipon/AreaObj/PostFogArea.hpp>
+#include <Karipon/AreaObj/ScreenTintArea.hpp>
 #include <Karipon/Map/ProductMapCreator.hpp>
 #include <Karipon/MapObj/SpikeStick.hpp>
 #include <Karipon/MapObj/TicoCoin.hpp>
@@ -5972,6 +5973,11 @@ namespace {
             "PostFogCube",
             createBaseOriginCube< krp::PostFogArea >,
             "PostFog",
+        },
+        {
+            "ScreenTintCube",
+            createBaseOriginCube< krp::ScreenTintArea >,
+            nullptr,
         },
         {
             "TicoCoin",

@@ -788,6 +788,7 @@ config.libs = [
         "AreaObj",
         [
             Object(MatchingFor(), "Karipon/AreaObj/PostFogArea.cpp"),
+            Object(MatchingFor(), "Karipon/AreaObj/ScreenTintArea.cpp"),
         ]
     ),
     KariponLib(
