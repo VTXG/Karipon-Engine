@@ -63,12 +63,7 @@ void MR::requestChangeSceneAfterGameOver() {
 }
 
 void MR::requestChangeSceneAfterBoot() {
-    // requestChangeSceneTitle();
-
-    GameDataFunction::makeGameDataComplete();
-    MR::addStockedStarPiece(9999);
-    // requestChangeStageInGameMoving("AstroMap", 1);
-    requestChangeStageInGameAfterLoadingGameData();
+    requestChangeSceneTitle();
 }
 
 void MR::requestChangeStageGoBackAstroDome() {

@@ -7,7 +7,6 @@
 namespace krp {
     enum OnlinePacketType {
         OnlinePacketType_Ping,
-        OnlinePacketType_Pong,
 
         OnlinePacketType_RoomJoin,
         OnlinePacketType_RoomCreate,
@@ -68,9 +67,16 @@ namespace krp {
     };
 
     struct OnlinePacketHeader {
-        u32 mHash;
-        u32 mType;
+        OnlinePacketHeader(OnlinePacketStream& rStream) {
+            read(rStream);
+        }
+
+        void read(OnlinePacketStream& rStream);
+        void write(OnlinePacketStream& rStream);
+
         OSTime mTimestamp;
+        u16 mSize;
+        u8 mType;
         u8 mPlayerID;
     };
 }; // namespace krp

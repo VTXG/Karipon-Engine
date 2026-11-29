@@ -5986,7 +5986,7 @@ namespace {
         {
             "SpikeStick",
             createNameObj< krp::SpikeStick >,
-            nullptr,
+            "SpikeStick",
         },
 #endif
     };

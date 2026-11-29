@@ -12,8 +12,8 @@ namespace {
 }; // namespace
 
 namespace krp {
-    OnlineManager::OnlineManager() : NerveExecutor("OnlineManager"), mSocket(-1), mServerAddress(), mPacketBat(PacketCount) {
-        mPacketArena = new (MR::getStationedHeapNapa(), PacketAlign) u8[PacketBufferSize * PacketCount];
+    OnlineManager::OnlineManager() : NerveExecutor("OnlineManager"), mSocket(-1), mServerAddress(), mPacketBat(cPacketCount) {
+        mPacketArena = new (MR::getStationedHeapNapa(), cPacketAlign) u8[cPacketBufferSize * cPacketCount];
         mRecvBuffer = allocPacket();
         mSendBuffer = allocPacket();
 
@@ -50,11 +50,11 @@ namespace krp {
         }
 
         mPacketBat.set(i, true);
-        return mPacketArena + PacketBufferSize;
+        return mPacketArena + cPacketBufferSize;
     }
 
     void OnlineManager::freePacket(u8* pData) {
-        s32 i = (mPacketArena - pData) / PacketBufferSize;
+        s32 i = (mPacketArena - pData) / cPacketBufferSize;
         if (i < 0 || i >= mPacketBat.size()) {
             return;
         }
@@ -77,7 +77,6 @@ namespace krp {
         IOSError err = krp::NetworkFunction::getError();
         if (err >= 0) {
             mSocket = err = krp::NetworkFunction::initSocket(SO_AF_INET, SO_SOCK_DGRAM, 0);
-
             if (err >= 0) {
                 setNerve(GET_NERVE_ANON(OnlineManagerNrvConnected));
                 return;
@@ -90,13 +89,30 @@ namespace krp {
 
     void OnlineManager::exeConnected() {
         for (u32 i = 0; i < 20; i++) {
-            IOSError err = krp::NetworkFunction::recv(mSocket, mRecvBuffer, PacketBufferSize, SO_MSG_NONBLOCK);
-
+            IOSError err = krp::NetworkFunction::recv(mSocket, mRecvBuffer, cPacketBufferSize, SO_MSG_NONBLOCK);
             if (err < 0) {
                 break;
             }
 
-            krp::OnlinePacketStream stream(mRecvBuffer, err, PacketBufferSize);
+            krp::OnlinePacketStream stream(mRecvBuffer, err, cPacketBufferSize);
+            krp::OnlinePacketHeader header(stream);
+
+            switch (header.mType) {
+            case OnlinePacketType_Ping:
+                break;
+            case OnlinePacketType_RoomInfo:
+                break;
+            // case OnlinePacketType_RoomJoin:
+            // case OnlinePacketType_RoomCreate:
+            case OnlinePacketType_PlayerJoin:
+                break;
+            case OnlinePacketType_PlayerLeave:
+                break;
+            case OnlinePacketType_PlayerData:
+                break;
+            case OnlinePacketType_PlayerStage:
+                break;
+            }
         }
     }
 }; // namespace krp

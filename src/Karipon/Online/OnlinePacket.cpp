@@ -45,4 +45,18 @@ namespace krp {
             mSize = newPosition;
         }
     }
+
+    void OnlinePacketHeader::read(OnlinePacketStream& rStream) {
+        rStream.read(&mTimestamp);
+        rStream.read(&mSize);
+        rStream.read(&mType);
+        rStream.read(&mPlayerID);
+    }
+
+    void OnlinePacketHeader::write(OnlinePacketStream& rStream) {
+        rStream.write(&mTimestamp);
+        rStream.write(&mSize);
+        rStream.write(&mType);
+        rStream.write(&mPlayerID);
+    }
 }; // namespace krp

@@ -7,9 +7,9 @@
 namespace krp {
     class OnlineManager : public NerveExecutor {
     public:
-        static const int PacketAlign = 32;
-        static const int PacketCount = 32;
-        static const int PacketBufferSize = ALIGN_NEXT(0x100, PacketAlign);
+        static const int cPacketAlign = 32;
+        static const int cPacketCount = 32;
+        static const int cPacketBufferSize = ALIGN_NEXT(0x100, cPacketAlign);
 
         OnlineManager();
 
