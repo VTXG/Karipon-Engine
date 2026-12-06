@@ -1,12 +1,11 @@
 #include "Karipon/Util/MemoryUtil.hpp"
-#include <Game/System/HeapMemoryWatcher.hpp>
 #include <Game/Util/SingletonHolder.hpp>
+#include <Game/Util/MemoryUtil.hpp>
 #include <JSystem/JKernel/JKRHeap.hpp>
 
 namespace krp {
     bool isAppropriateHeapForArchive(const JKRHeap* pHeap) {
-        HeapMemoryWatcher* heapMemoryWatcher = SingletonHolder< HeapMemoryWatcher >::get();
-        return pHeap != static_cast< void* >(heapMemoryWatcher->mSceneHeapNapa);
+        return pHeap != static_cast< void* >(MR::getSceneHeapNapa());
     }
 
     void reportHeapForArchive(const char* pFilePath,const JKRHeap* pHeap) {

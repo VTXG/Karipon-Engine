@@ -8,15 +8,28 @@
 #include <Game/Util/PlayerUtil.hpp>
 
 namespace {
-    const Color8 cDefaultTintColor(255, 255, 255, 255);
-};
+    Color8 getDefaultColor(krp::ScreenTintArea::BlendMode mode) {
+        switch (mode) {
+        case krp::ScreenTintArea::BlendMode_Mult:
+            return Color8(255, 255, 255, 255);
+        default:
+            return Color8(0, 0, 0, 0);
+        }
+    }
+}; // namespace
 
 namespace krp {
     ScreenTintArea::ScreenTintArea(int formType, const char* pName)
-        : AreaObj(formType, pName), mCurrTime(), mFadeTime(15.0f), mTintColor(cDefaultTintColor), mUseCameraPos(false) {}
+        : AreaObj(formType, pName), mCurrTime(), mFadeTime(15.0f), mBlendMode(BlendMode_Mult), mTintColor(), mFadeColor(), mUseCameraPos() {}
 
     void ScreenTintArea::init(const JMapInfoIter& rIter) {
         AreaObj::init(rIter);
+
+        if (mObjArg6 != -1) {
+            mBlendMode = static_cast< BlendMode >(mObjArg6);
+        }
+
+        mFadeColor = mTintColor = getDefaultColor(mBlendMode);
 
         if (mObjArg0 != -1) {
             mTintColor.r = mObjArg0 & 0xFF;
@@ -57,16 +70,32 @@ namespace krp {
             return;
         }
 
+        switch (mBlendMode) {
+        case BlendMode_Mult:
+            GXSetBlendMode(GX_BM_BLEND, GX_BL_DSTCLR, GX_BL_ZERO, GX_LO_CLEAR);
+            break;
+        case BlendMode_Add:
+            GXSetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_ONE, GX_LO_CLEAR);
+            break;
+        case BlendMode_Sub:
+            GXSetBlendMode(GX_BM_SUBTRACT, GX_BL_ONE, GX_BL_ONE, GX_LO_CLEAR);
+            break;
+        case BlendMode_Screen:
+            GXSetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_INVSRCCLR, GX_LO_CLEAR);
+            break;
+        default:
+            break;
+        }
+
         GXSetColorUpdate(GX_TRUE);
-        GXSetBlendMode(GX_BM_BLEND, GX_BL_DSTCLR, GX_BL_ZERO, GX_LO_CLEAR);
 
         f32 t = mCurrTime / mFadeTime;
 
         GXColor tintColor;
-        tintColor.r = MR::lerp(cDefaultTintColor.r, mTintColor.r, t);
-        tintColor.g = MR::lerp(cDefaultTintColor.g, mTintColor.g, t);
-        tintColor.b = MR::lerp(cDefaultTintColor.b, mTintColor.b, t);
-        tintColor.a = MR::lerp(cDefaultTintColor.a, mTintColor.a, t);
+        tintColor.r = MR::lerp(mFadeColor.r, mTintColor.r, t);
+        tintColor.g = MR::lerp(mFadeColor.g, mTintColor.g, t);
+        tintColor.b = MR::lerp(mFadeColor.b, mTintColor.b, t);
+        tintColor.a = MR::lerp(mFadeColor.a, mTintColor.a, t);
         MR::fillScreen(tintColor);
     }
 
