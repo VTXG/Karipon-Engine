@@ -1,8 +1,8 @@
 #include "Game/Screen/GalaxyMapDomeIcon.hpp"
 #include "Game/Screen/GalaxyNamePlate.hpp"
-#include "Game/System/GalaxyInfoTable.hpp"
 #include "Game/System/GalaxyStatusAccessor.hpp"
 #include "Game/System/GameDataConst.hpp"
+#include "Game/System/PowerStarNumTable.hpp"
 #include "Game/Util/EventUtil.hpp"
 #include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/MessageUtil.hpp"
@@ -134,7 +134,7 @@ bool GalaxyMapDomeIcon::isComplete() const {
     JMapInfo& mapInfo = krp::SystemDataHolder::getInstance()->mGalaxyInfoTable;
 #else
     JMapInfo mapInfo = JMapInfo();
-    mapInfo.attach(&GalaxyInfoTable_bcsv_start);
+    mapInfo.attach(&PowerStarNumTable_bcsv_start);
 #endif
 
     CheckerIsComplete checker = CheckerIsComplete(_20);
@@ -197,7 +197,7 @@ bool GalaxyMapDomeIcon::hasNewGalaxy() const {
     JMapInfo& mapInfo = krp::SystemDataHolder::getInstance()->mGalaxyInfoTable;
 #else
     JMapInfo mapInfo = JMapInfo();
-    mapInfo.attach(&GalaxyInfoTable_bcsv_start);
+    mapInfo.attach(&PowerStarNumTable_bcsv_start);
 #endif
 
     CheckerIsExistNewGalaxy checker = CheckerIsExistNewGalaxy(_20);

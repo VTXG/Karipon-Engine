@@ -1,7 +1,7 @@
 #include "Game/System/GameDataConst.hpp"
-#include "Game/System/GalaxyInfoTable.hpp"
 #include "Game/System/GameEventFlag.hpp"
 #include "Game/System/GameEventFlagTable.hpp"
+#include "Game/System/PowerStarNumTable.hpp"
 #include "Game/Util/JMapInfo.hpp"
 #include "Game/Util/StringUtil.hpp"
 #include <cstdio>
@@ -15,7 +15,7 @@ s32 GameDataConst::getPowerStarNumToOpenGalaxy(const char* pGalaxyName) {
     JMapInfoIter element = krp::SystemDataHolder::getInstance()->getGalaxyInfo(pGalaxyName);
 #else
     JMapInfo info;
-    info.attach(&GalaxyInfoTable_bcsv_start);
+    info.attach(&PowerStarNumTable_bcsv_start);
     JMapInfoIter element = info.findElement< const char* >("name", pGalaxyName, 0);
 #endif
 
@@ -79,7 +79,7 @@ u32 GameDataConst::getIncludedGrandGalaxyId(const char* pGalaxyName) {
     JMapInfoIter element = krp::SystemDataHolder::getInstance()->getGalaxyInfo(pGalaxyName);
 #else
     JMapInfo info;
-    info.attach(&GalaxyInfoTable_bcsv_start);
+    info.attach(&PowerStarNumTable_bcsv_start);
     JMapInfoIter element = info.findElement< const char* >("name", pGalaxyName, 0);
 #endif
 

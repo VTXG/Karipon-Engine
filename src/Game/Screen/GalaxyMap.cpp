@@ -10,10 +10,10 @@
 #include "Game/Screen/GalaxyMapTitle.hpp"
 #include "Game/Screen/IconAButton.hpp"
 #include "Game/Screen/LayoutManager.hpp"
-#include "Game/System/GalaxyInfoTable.hpp"
 #include "Game/System/GalaxyStatusAccessor.hpp"
 #include "Game/System/GameDataConst.hpp"
 #include "Game/System/GameEventFlagTable.hpp"
+#include "Game/System/PowerStarNumTable.hpp"
 #include "Game/Util/GamePadUtil.hpp"
 #include "Game/Util/LayoutUtil.hpp"
 #include "Game/Util/SceneUtil.hpp"
@@ -429,7 +429,7 @@ void GalaxyMap::initPaneCtrlPointing() {
     JMapInfo& galaxyInfo = krp::SystemDataHolder::getInstance()->mGalaxyInfoTable;
 #else
     JMapInfo galaxyInfo;
-    galaxyInfo.attach(&GalaxyInfoTable_bcsv_start);
+    galaxyInfo.attach(&PowerStarNumTable_bcsv_start);
 #endif
 
     ::initIconArray(mIcon, new GalaxyMapIcon*[galaxyInfo.getNumEntries()], galaxyInfo.getNumEntries());

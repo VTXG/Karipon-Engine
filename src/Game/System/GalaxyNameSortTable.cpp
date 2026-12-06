@@ -1,5 +1,5 @@
 #include "Game/System/GalaxyNameSortTable.hpp"
-#include "Game/System/GalaxyInfoTable.hpp"
+#include "Game/System/PowerStarNumTable.hpp"
 #include "Game/Util/JMapInfo.hpp"
 
 #ifdef TARGET_KRP
@@ -15,7 +15,7 @@ s32 GalaxyNameSortTable::getGalaxySortIndex(const char* pName) {
     }
 #else
     JMapInfo info;
-    info.attach(&GalaxyInfoTable_bcsv_start);
+    info.attach(&PowerStarNumTable_bcsv_start);
     JMapInfoIter iter = info.findElement("name", pName, 0);
 
     if (iter == info.end()) {
