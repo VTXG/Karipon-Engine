@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JSystem/JGeometry/TVec.hpp>
+#include <cstdio>
 #include <revolution/os/OSTime.h>
 #include <revolution/types.h>
 
@@ -28,6 +29,8 @@ namespace krp {
         void attach(u8* pData, u32 size, u32 capacity);
         void read(void* pBuffer, u32 size);
         void write(const void* pBuffer, u32 size);
+        void readString(char* pBuffer, u32 capacity);
+        void writeString(const char* pBuffer, u32 capacity);
         void seek(u32 position) {
             mPosition = position;
         }
@@ -66,17 +69,75 @@ namespace krp {
         bool mIsError;
     };
 
-    struct OnlinePacketHeader {
-        OnlinePacketHeader(OnlinePacketStream& rStream) {
+    template < u32 Size >
+    class OnlineString {
+    public:
+        OnlineString() {
+            clear();
+        }
+
+        void set(const char* pString) {
+            snprintf(mData, sizeof(mData), "%s", pString);
+        }
+
+        void clear() {
+            mData[0] = '\0';
+        }
+
+        char mData[Size];
+    };
+
+    class OnlinePacketHeader {
+    public:
+        OnlinePacketHeader() {}
+
+        OnlinePacketHeader(krp::OnlinePacketStream& rStream) {
             read(rStream);
         }
 
-        void read(OnlinePacketStream& rStream);
-        void write(OnlinePacketStream& rStream);
+        void read(krp::OnlinePacketStream& rStream);
+        void write(krp::OnlinePacketStream& rStream);
 
         OSTime mTimestamp;
         u16 mSize;
         u8 mType;
         u8 mPlayerID;
+    };
+
+    class OnlinePacketPlayerData {
+    public:
+        enum Flags {
+            Flag_SimpleAnim = 1 << 0,
+        };
+
+        OnlinePacketPlayerData();
+        OnlinePacketPlayerData(krp::OnlinePacketStream& rStream) {
+            read(rStream);
+        }
+
+        void read(krp::OnlinePacketStream& rStream);
+        void write(krp::OnlinePacketStream& rStream);
+
+        void onFlag(Flags flags) {
+            mFlags |= flags;
+        }
+
+        void offFlag(Flags flags) {
+            mFlags &= ~flags;
+        }
+
+        bool isOnFlag(Flags flags) const {
+            return (mFlags & flags) == flags;
+        }
+
+        u8 mFlags;
+        TVec3f mPosition;
+        TVec3f mRotation;
+        TVec3f mScale;
+        OnlineString< 32 > mAnimName;
+        u32 mAnimHash;
+        f32 mAnimFrame;
+        f32 mAnimWeights[4];
+        f32 mAnimRate;
     };
 }; // namespace krp

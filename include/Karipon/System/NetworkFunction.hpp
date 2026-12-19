@@ -14,22 +14,26 @@ namespace krp {
     };
 
     enum SOMessageFlags {
-        SO_MSG_NONE = 0x00,
-        SO_MSG_OOB = 0x01,
-        SO_MSG_PEEK = 0x02,
-        SO_MSG_NONBLOCK = 0x04,
+        SO_MSG_NONE = 0,
+        SO_MSG_OOB = 0x1,
+        SO_MSG_PEEK = 0x2,
+        SO_MSG_NONBLOCK = 0x4, // TODO: investigate if this flag actually does something on real hardware
     };
 
-    enum SOOptionsFlags {
-        SO_OPT_REUSEADDR = 0x4,
-        SO_OPT_LINGER = 0x80,
-        SO_OPT_OOBINLINE = 0x100,
-        SO_OPT_SNDBUF = 0x1001,
-        SO_OPT_RCVBUF = 0x1002,
-        SO_OPT_SNDLOWAT = 0x1003,
-        SO_OPT_RCVLOWAT = 0x1004,
-        SO_OPT_TYPE = 0x1008,
-        SO_OPT_ERROR = 0x1009,
+    enum SOFcntlCommand {
+        SO_F_GETFL = 3,
+        SO_F_SETFL = 4,
+    };
+
+    enum SOFcntlFlags {
+        SO_O_NONE = 0,
+        SO_O_NONBLOCK = 0x4,
+    };
+
+    enum SOShutdownMode {
+        SO_SHUT_RD = 0,
+        SO_SHUT_WR = 1,
+        SO_SHUT_RDWR = 2,
     };
 
     enum SOReturnCode {
@@ -122,11 +126,11 @@ namespace krp {
         IPAddress() : mAddress() {}
         IPAddress(u32 address) : mAddress(address) {}
 
-        bool operator==(const IPAddress& rOther) {
+        bool operator==(const IPAddress& rOther) const {
             return mAddress == rOther.mAddress;
         }
 
-        bool operator!=(const IPAddress& rOther) {
+        bool operator!=(const IPAddress& rOther) const {
             return !(*this == rOther);
         }
 
@@ -137,13 +141,13 @@ namespace krp {
     };
 
     struct SockAddress {
-        SockAddress() : mFamily(SO_AF_INET), mLength(sizeof(SockAddress)), mPort(), mIP() {}
+        SockAddress() : mLength(sizeof(SockAddress)), mFamily(SO_AF_INET), mPort(), mIP() {}
 
-        bool operator==(const SockAddress& rOther) {
+        bool operator==(const SockAddress& rOther) const {
             return mIP == rOther.mIP && mPort == rOther.mPort;
         }
 
-        bool operator!=(const SockAddress& rOther) {
+        bool operator!=(const SockAddress& rOther) const {
             return !(*this == rOther);
         }
 
@@ -170,10 +174,12 @@ namespace krp {
         static IOSError closeSocket(IOSFd fd);
         static IOSError bind(IOSFd fd, const SockAddress& rAddress);
         static IOSError connect(IOSFd fd, const SockAddress& rAddress);
+        static IOSError fcntl(IOSFd fd, SOFcntlCommand cmd, SOFcntlFlags arg);
         static IOSError listen(IOSFd fd, u32 backlog);
-        static IOSError accept(IOSFd fd, SockAddress* pAddress = nullptr);
+        static IOSError accept(IOSFd fd, SockAddress& rAddress);
         static IOSError recv(IOSFd fd, void* pBuffer, u32 size, SOMessageFlags flags, SockAddress* pAddress = nullptr);
-        static IOSError send(IOSFd fd, void* pBuffer, u32 size, SOMessageFlags flags, const SockAddress* pAddress = nullptr);
+        static IOSError send(IOSFd fd, const void* pBuffer, u32 size, SOMessageFlags flags, const SockAddress* pAddress = nullptr);
+        static IOSError shutdown(IOSFd fd, SOShutdownMode how);
         static const IPAddress& getLocalIP();
     };
 }; // namespace krp

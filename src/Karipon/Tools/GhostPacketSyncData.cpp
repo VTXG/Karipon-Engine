@@ -8,7 +8,16 @@
 #include <Game/Util/MtxUtil.hpp>
 
 namespace {
-    // 8037F4B0
+    // ! DO NOT CHANGE THESE VALUES
+    const s8 cPositionPackShift = -2;
+    const s8 cRotationPackShift = 7;
+    const s8 cScalePackShift = 3;
+    const s8 cVelocityPackShift = 0;
+    const s8 cAnimFramePackShift = 5;
+    const s8 cAnimTrackWeightPackShift = 7;
+    const s8 cAnimRatePackShift = 3;
+
+    // SB4E @ 8037F4B0
     void normalizeAngle(f32* pAngle) {
         *pAngle = MR::repeat(*pAngle, 0.0f, TWO_PI);
 
@@ -19,7 +28,7 @@ namespace {
         *pAngle *= 1.0f / PI;
     }
 
-    // 8037F530
+    // SB4E @ 8037F530
     f32 getShiftRatio(s8 shiftValue) {
         if (shiftValue > 0) {
             return static_cast< f32 >(256 << shiftValue) / 256.0f;
@@ -27,8 +36,8 @@ namespace {
         return static_cast< f32 >(256 >> -shiftValue) / 256.0f;
     }
 
-    // 8037F5B0
-    // also checks if the conversion overflowed
+    // SB4E @ 8037F5B0
+    /// @return True if the packed value fails a round-trip check.
     bool packFloat(const TVec3f& rPosition, s8 shift, TVec3s* pOut) {
         f32 ratio = getShiftRatio(shift);
         s32 x = static_cast< s32 >(rPosition.x * ratio);
@@ -43,7 +52,8 @@ namespace {
         return false;
     }
 
-    // 8037F680
+    // SB4E @ 8037F680
+    /// @return True if the packed value fails a round-trip check.
     bool packFloat(f32 value, s8 shift, s16* pOut) {
         f32 ratio = getShiftRatio(shift);
         s32 v = static_cast< s32 >(value * ratio);
@@ -51,8 +61,8 @@ namespace {
         return *pOut != v;
     }
 
-    // 8037F6F0
-    // also checks if the conversion overflowed
+    // SB4E @ 8037F6F0
+    /// @return True if the packed value fails a round-trip check.
     bool packFloat(const TVec3f& rValue, s8 shift, TVec3Sc* pOut) {
         f32 ratio = getShiftRatio(shift);
         s32 x = static_cast< s32 >(rValue.x * ratio);
@@ -67,7 +77,8 @@ namespace {
         return false;
     }
 
-    // 8037F7D0
+    // SB4E @ 8037F7D0
+    /// @return True if the packed value fails a round-trip check.
     bool packFloat(f32 value, s8 shift, s8* pOut) {
         f32 ratio = getShiftRatio(shift);
         s32 v = static_cast< s32 >(value * ratio);
@@ -75,23 +86,23 @@ namespace {
         return *pOut != v;
     }
 
-    // 8037FA30
+    // SB4E @ 8037FA30
     bool packPosition(TVec3s* pOut, MtxPtr pMtx) {
         TVec3f position;
         MR::extractMtxTrans(pMtx, &position);
-        return packFloat(position, -2, pOut);
+        return packFloat(position, cPositionPackShift, pOut);
     }
 
-    // 8037FA80
+    // SB4E @ 8037FA80
     bool packRotation(TVec3Sc* pOut, const TVec3f& rRotation) {
         TVec3f rotation(rRotation);
         normalizeAngle(&rotation.x);
         normalizeAngle(&rotation.y);
         normalizeAngle(&rotation.z);
-        return packFloat(rotation, 7, pOut);
+        return packFloat(rotation, cRotationPackShift, pOut);
     }
 
-    // 8037FAF0
+    // SB4E @ 8037FAF0
     bool packRotation(TVec3Sc* pOut, MtxPtr pMtx) {
         TVec3f rotation;
         TPos3f mtx(pMtx);
@@ -99,29 +110,29 @@ namespace {
         return packRotation(pOut, rotation);
     }
 
-    // 8037FC30
+    // SB4E @ 8037FC30
     bool packScale(TVec3Sc* pOut, const TVec3f& rScale) {
-        return packFloat(rScale, 3, pOut);
+        return packFloat(rScale, cScalePackShift, pOut);
     }
 
-    // 8037FC40
+    // SB4E @ 8037FC40
     bool packVelocity(TVec3Sc* pOut, const TVec3f& rVelocity) {
-        return packFloat(rVelocity, 0, pOut);
+        return packFloat(rVelocity, cVelocityPackShift, pOut);
     }
 
-    // 8037FC50
+    // SB4E @ 8037FC50
     bool packAnimFrame(s16* pOut, f32 frame) {
-        return packFloat(frame, 5, pOut);
+        return packFloat(frame, cAnimFramePackShift, pOut);
     }
 
-    // 8037FC60
-    bool packTrackWeight(s8* pOut, f32 frame) {
-        return packFloat(frame, 7, pOut);
+    // SB4E @ 8037FC60
+    bool packAnimTrackWeight(s8* pOut, f32 frame) {
+        return packFloat(frame, cAnimTrackWeightPackShift, pOut);
     }
 
-    // 8037FC70
+    // SB4E @ 8037FC70
     bool packAnimRate(s8* pOut, f32 frame) {
-        return packFloat(frame, 3, pOut);
+        return packFloat(frame, cAnimRatePackShift, pOut);
     }
 }; // namespace
 
@@ -168,7 +179,7 @@ namespace gst {
         packAnimRate(&mAnimRate, animePlayer->getRate());
 
         for (s32 i = 0; i < ARRAY_SIZE(mTrackWeights); i++) {
-            packTrackWeight(&mTrackWeights[i], animePlayer->mWeights[i]);
+            packAnimTrackWeight(&mTrackWeights[i], animePlayer->mWeights[i]);
         }
     }
 }; // namespace gst

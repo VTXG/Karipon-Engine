@@ -16,7 +16,7 @@ namespace krp {
 
     void OnlinePlayerState::createActor() {
         if (mActor == nullptr) {
-            mActor = new OnlinePlayerActor(this);
+            mActor = new krp::OnlinePlayerActor(this);
             mActor->initWithoutIter();
         }
     }
@@ -31,20 +31,9 @@ namespace krp {
     void OnlinePlayerState::reset() {
         mStageName[0] = '\0';
         mScenarioNo = -1;
-        mPosition.zero();
-        mRotation.zero();
-        mScale.zero();
-        mAnimName[0] = '\0';
-        mAnimNameHash = 0;
-        mAnimFrame = 0.0f;
-        mAnimWeights[0] = 0.0f;
-        mAnimWeights[1] = 0.0f;
-        mAnimWeights[2] = 0.0f;
-        mAnimWeights[3] = 0.0f;
-        mIsSimpleAnimation = false;
     }
 
-    OnlinePlayerActor::OnlinePlayerActor(OnlinePlayerState* pState)
+    OnlinePlayerActor::OnlinePlayerActor(krp::OnlinePlayerState* pState)
         : LiveActor("OnlinePlayerActor"), mState(pState), mXanimePlayer(), mXanimePlayerUpper() {}
 
     void OnlinePlayerActor::init(const JMapInfoIter& rIter) {

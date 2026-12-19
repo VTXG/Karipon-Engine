@@ -10,9 +10,6 @@
 #include <JSystem/JKernel/JKRMemArchive.hpp>
 #include <cstdio>
 
-#define COMET_CATEGORY_NORMAL 0
-#define COMET_CATEGORY_COIN_100 1
-
 namespace {
     static const char* const cEventFlagTypeTable[] = {
         /* 0x0 */ "None",
@@ -74,21 +71,23 @@ namespace krp {
     void SystemDataHolder::initCometTable() {
         char resourceName[0x100];
         bool resourceExists = false;
-        u32 count = 0;
+        u32 tableCount = 0;
 
         do {
-            snprintf(resourceName, sizeof(resourceName), "GalaxyCometTable%d", count + 1);
+            snprintf(resourceName, sizeof(resourceName), "GalaxyCometTable%d.bcsv", tableCount + 1);
 
             if (mArchive->getResource(resourceName) == nullptr) {
                 resourceExists = false;
             } else {
                 resourceExists = true;
-                count++;
+                tableCount++;
             }
         } while (resourceExists);
 
-        for (u32 tableIdx = 0; tableIdx < count; tableIdx++) {
-            snprintf(resourceName, sizeof(resourceName), "GalaxyCometTable%d", tableIdx + 1);
+        mCometTable.init(tableCount);
+
+        for (u32 tableIdx = 0; tableIdx < tableCount; tableIdx++) {
+            snprintf(resourceName, sizeof(resourceName), "GalaxyCometTable%d.bcsv", tableIdx + 1);
 
             JMapInfo info;
             info.attach(mArchive->getResource(resourceName));
@@ -108,7 +107,7 @@ namespace krp {
 
                 timePaper.mCategory = 0xFFFFFFFF;
 
-                for (u32 type = 0; type <= ARRAY_SIZE(cEventFlagTypeTable); type++) {
+                for (u32 type = 0; type < ARRAY_SIZE(cCometCategoryTable); type++) {
                     if (MR::isEqualString(categoryName, ::cCometCategoryTable[type])) {
                         timePaper.mCategory = type;
                         break;
@@ -119,6 +118,8 @@ namespace krp {
                     OSPanic(__FILE__, __LINE__, "Invalid comet entry in table %d at index %d\n", tableIdx + 1, paperIdx);
                 }
             }
+
+            mCometTable[tableIdx] = timePaperTable;
         }
     }
 
@@ -142,7 +143,7 @@ namespace krp {
             eventFlag.mSaveFlag = save == false ? 1 : 0;
             eventFlag.mType = 0xFF;
 
-            for (u32 type = 0; type <= ARRAY_SIZE(cEventFlagTypeTable); type++) {
+            for (u32 type = 0; type < ARRAY_SIZE(cEventFlagTypeTable); type++) {
                 if (MR::isEqualString(typeName, ::cEventFlagTypeTable[type])) {
                     eventFlag.mType = type;
                     break;
