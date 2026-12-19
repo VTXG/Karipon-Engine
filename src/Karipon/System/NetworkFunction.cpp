@@ -169,7 +169,7 @@ namespace {
         for (u32 i = 0; i < 20; i++) {
             u32 ip = IOS_Ioctl(fd, IOCTL_SO_GET_HOST_ID, nullptr, 0, nullptr, 0);
             if (ip != 0) {
-                rIP.mAddress = ip;
+                rIP = ip;
                 return krp::SO_ERR_OK;
             }
 
@@ -402,7 +402,7 @@ namespace krp {
         iov[2].length = pAddress != nullptr ? sizeof(outParams) : 0;
 
         IOSError err = IOS_Ioctlv(sFd, IOCTLV_SO_RECV_FROM, 1, pAddress != nullptr ? 2 : 1, iov);
-        if (err >= 0) {
+        if (err >= 0 && pAddress != nullptr) {
             *pAddress = outParams.address;
         }
 
