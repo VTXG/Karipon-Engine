@@ -89,8 +89,8 @@ namespace krp {
 
     class OnlinePacketHeader {
     public:
-        OnlinePacketHeader() {}
-
+        OnlinePacketHeader();
+        OnlinePacketHeader(u8 type, u8 playerID);
         OnlinePacketHeader(krp::OnlinePacketStream& rStream) {
             read(rStream);
         }
@@ -99,7 +99,6 @@ namespace krp {
         void write(krp::OnlinePacketStream& rStream);
 
         OSTime mTimestamp;
-        u16 mSize;
         u8 mType;
         u8 mPlayerID;
     };
@@ -139,5 +138,21 @@ namespace krp {
         f32 mAnimFrame;
         f32 mAnimWeights[4];
         f32 mAnimRate;
+    };
+
+    class OnlinePacketPlayerStage {
+    public:
+        OnlinePacketPlayerStage();
+        OnlinePacketPlayerStage(krp::OnlinePacketStream& rStream) {
+            read(rStream);
+        }
+
+        void read(krp::OnlinePacketStream& rStream);
+        void write(krp::OnlinePacketStream& rStream);
+
+        OnlineString< 32 > mSceneName;
+        OnlineString< 32 > mStageName;
+        s32 mScenarioNo;
+        s32 mSelectedScenarioNo;
     };
 }; // namespace krp

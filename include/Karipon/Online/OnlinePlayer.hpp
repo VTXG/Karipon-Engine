@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Karipon/Online/OnlinePacket.hpp"
 #include <Game/LiveActor/LiveActor.hpp>
 
 class XanimePlayer;
@@ -16,18 +17,24 @@ namespace krp {
         void reset();
 
         krp::OnlinePlayerActor* mActor;
-        char mStageName[32];
-        s32 mScenarioNo;
+        krp::OnlinePacketPlayerStage mStageInfo;
+        OSTime mLastPlayerDataTime;
+        OSTime mLastPlayerStageTime;
     };
 
     class OnlinePlayerActor : public LiveActor {
     public:
-        OnlinePlayerActor(krp::OnlinePlayerState* pState);
+        OnlinePlayerActor(krp::OnlinePlayerState& rState);
 
         virtual void init(const JMapInfoIter& rIter);
 
-        krp::OnlinePlayerState* mState;
+        void changeAnimationSimple(const char* pName);
+        void changeAnimationHash(u32 hash);
+        void setAnimationParams(f32 frame, f32 rate, const f32* pWeights);
+
+        krp::OnlinePlayerState& mState;
         XanimePlayer* mXanimePlayer;
         XanimePlayer* mXanimePlayerUpper;
+        bool mHasJetTurtle;
     };
 }; // namespace krp

@@ -16,6 +16,9 @@ namespace krp {
         static const int cPacketCount = 32;
         static const int cPacketBufferSize = ALIGN_NEXT(0x100, cPacketAlign);
 
+        KRP_ASSERT(cPacketAlign % 32 == 0);
+        KRP_ASSERT(cPacketBufferSize % 32 == 0);
+
         static const int cPlayerCountMax = 4;
 
         OnlineManager();
@@ -24,15 +27,22 @@ namespace krp {
         void close();
         void update();
 
+        bool isDisconnected() const;
+        bool isConnecting() const;
+        bool isConnected() const;
+
         void exeDisconnected();
         void exeConnecting();
         void exeConnected();
 
+        bool initSocket();
         u8* allocPacket();
         void freePacket(u8* pData);
 
         void recvPlayerData(krp::OnlinePacketStream& rStream, krp::OnlinePacketHeader& rHeader);
         void sendPlayerData();
+        void recvPlayerStage(krp::OnlinePacketStream& rStream, krp::OnlinePacketHeader& rHeader);
+        void sendPlayerStage();
 
         IOSFd mSocket;
         SockAddress mServerAddress;

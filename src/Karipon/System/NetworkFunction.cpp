@@ -1,8 +1,12 @@
 #include "Karipon/System/NetworkFunction.hpp"
+#include "Karipon/System/NetworkInternal.hpp"
 #include <Game/Util/Functor.hpp>
+#include <Game/Util/MemoryUtil.hpp>
 #include <Game/Util/SystemUtil.hpp>
+#include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <cstring>
 #include <revolution/ipc.h>
+#include <revolution/nwc24.h>
 #include <revolution/os.h>
 
 /*
@@ -13,196 +17,234 @@ Special thanks to:
 - https://github.com/ACreTeam/cf-decomp/
 */
 
-enum {
-    IOCTLV_NCD_LOCK_WIRELESS_DRIVER = 0x01,
-    IOCTLV_NCD_UNLOCK_WIRELESS_DRIVER = 0x02,
-    IOCTLV_NCD_GET_CONFIG = 0x03,
-    IOCTLV_NCD_SET_CONFIG = 0x04,
-    IOCTLV_NCD_READ_CONFIG = 0x05,
-    IOCTLV_NCD_WRITE_CONFIG = 0x06,
-    IOCTLV_NCD_GET_LINK_STATUS = 0x07,
-    IOCTLV_NCD_GET_WIRELESS_MAC_ADDRESS = 0x08,
-};
-
-enum {
-    IOCTL_NWC24_SUSPEND_SCHEDULER = 0x01,
-    IOCTL_NWC24_EXEC_TRY_SUSPEND_SCHEDULER = 0x02,
-    IOCTL_NWC24_EXEC_RESUME_SCHEDULER = 0x03,
-    IOCTL_NWC24_KD_GET_TIME_TRIGGERS = 0x04,
-    IOCTL_NWC24_SET_SCHEDULE_SPAN = 0x05,
-    IOCTL_NWC24_STARTUP_SOCKET = 0x06,
-    IOCTL_NWC24_CLEANUP_SOCKET = 0x07,
-    IOCTL_NWC24_LOCK_SOCKET = 0x08,
-    IOCTL_NWC24_UNLOCK_SOCKET = 0x09,
-    IOCTL_NWC24_CHECK_MAIL_NOW = 0x0A,
-    IOCTL_NWC24_SEND_MAIL_NOW = 0x0B,
-    IOCTL_NWC24_RECEIVE_MAIL_NOW = 0x0C,
-    IOCTL_NWC24_SAVE_MAIL_NOW = 0x0D,
-    IOCTL_NWC24_DOWNLOAD_NOW_EX = 0x0E,
-    IOCTL_NWC24_REQUEST_GENERATED_USER_ID = 0x0F,
-    IOCTL_NWC24_REQUEST_REGISTER_USER_ID = 0x10,
-    IOCTL_NWC24_GET_SCHEDULER_STAT = 0x1E,
-    IOCTL_NWC24_SET_FILTER_MODE = 0x1F,
-    IOCTL_NWC24_SET_DEBUG_MODE = 0x20,
-    IOCTL_NWC24_KD_SET_NEXT_WAKEUP = 0x21,
-    IOCTL_NWC24_SET_SCRIPT_MODE = 0x22,
-    IOCTL_NWC24_REQUEST_SHUTDOWN = 0x28,
-};
-
-enum {
-    IOCTL_SO_ACCEPT = 0x01,
-    IOCTL_SO_BIND = 0x02,
-    IOCTL_SO_CLOSE = 0x03,
-    IOCTL_SO_CONNECT = 0x04,
-    IOCTL_SO_FCNTL = 0x05,
-    IOCTL_SO_GET_PEER_NAME = 0x06,
-    IOCTL_SO_GET_SOCK_NAME = 0x07,
-    IOCTL_SO_GET_SOCK_OPT = 0x08,
-    IOCTL_SO_SET_SOCK_OPT = 0x09,
-    IOCTL_SO_LISTEN = 0x0A,
-    IOCTL_SO_POLL = 0x0B,
-    IOCTLV_SO_RECV_FROM = 0x0C,
-    IOCTLV_SO_SEND_TO = 0x0D,
-    IOCTL_SO_SHUTDOWN = 0x0E,
-    IOCTL_SO_SOCKET = 0x0F,
-    IOCTL_SO_GET_HOST_ID = 0x10,
-    IOCTL_SO_GET_HOST_BY_NAME = 0x11,
-    IOCTL_SO_GET_HOST_BY_ADDR = 0x12,
-    IOCTLV_SO_GET_NAME_INFO = 0x13,
-    IOCTL_SO_GET_LAST_ERROR = 0x14,
-    IOCTL_SO_INETATON = 0x15,
-    IOCTL_SO_INETPTON = 0x16,
-    IOCTL_SO_INETNTOP = 0x17,
-    IOCTLV_SO_GET_ADDR_INFO = 0x18,
-    IOCTL_SO_SOCK_AT_MARK = 0x19,
-    IOCTLV_SO_STARTUP = 0x1A,
-    IOCTLV_SO_CLEANUP = 0x1B,
-    IOCTLV_SO_GET_INTERFACE_OPT = 0x1C,
-    IOCTLV_SO_SET_INTERFACE_OPT = 0x1D,
-    IOCTL_SO_SET_INTERFACE = 0x1E,
-    IOCTL_SO_STARTUP = 0x1F,
-
-    IOCTL_SO_ICMP_SOCKET = 0x30,
-    IOCTLV_SO_ICMP_PING = 0x31,
-    IOCTL_SO_ICMP_CANCEL = 0x32,
-    IOCTL_SO_ICMP_CLOS = 0x33,
-};
-
 namespace {
+    static SOArenaAllocator sArena;
+
+    static const char cInitTaskName[] = "::initNetworkTask";
+    static const s32 cStartupTimeoutMs = 60000;
+    static const s32 cStartupAttempts = 5;
+
     static volatile IOSFd sFd = -1;
     static krp::IPAddress sIP = 0;
     static volatile IOSError sError = krp::SO_ERR_OK;
     static volatile krp::NetworkState sState = krp::NetworkState_Uninitialized;
     static volatile bool sForceClose = false;
 
-    bool sleepAndTestForceClose(u32 sec) {
-        OSSleepTicks(OSSecondsToTicks(sec));
-        return sForceClose;
+    IOSError sleepAndTestForceClose(s64 ms, OSTime timeout) {
+        OSSleepTicks(OSMillisecondsToTicks(ms));
+
+        if (OSGetTime() >= timeout) {
+            return krp::SO_ERR_TIMEDOUT;
+        }
+
+        if (sForceClose) {
+            return krp::SO_ERR_CANCELED;
+        }
+
+        return krp::SO_ERR_OK;
     }
 
-    void resetInternalState(krp::NetworkState state) {
-        sFd = -1;
-        sIP = 0;
-        sError = krp::SO_ERR_OK;
-        sState = state;
-        sForceClose = false;
+    IOSError convertNCDError(IOSError err, s32* pLinkStatus) {
+        if (err < 0) {
+            return err;
+        }
+
+        s32 status = pLinkStatus[0];
+        if (status == 0) {
+            status = pLinkStatus[1];
+            status = status >= 0 ? status : NCD_ERR_FATAL;
+        }
+
+        if (err == NCD_LINKSTATUS_NONE) {
+            err = krp::SO_ERR_NOENT;
+        }
+
+        return err;
     }
 
-    IOSError initNCD() {
+    IOSError initNCD(OSTime timeout) {
         IOSFd fd = IOS_Open("/dev/net/ncd/manage", 0);
         if (fd < 0) {
             return fd;
         }
 
-        u8 linkStatus[32] ATTRIBUTE_ALIGN(32);
+        SOArenaAllocator allocator(sArena);
+        IOSIoVector* iov = allocator.alloc< IOSIoVector >(1);
+        s32* linkStatus = allocator.alloc< s32 >(8);
 
-        IOSIoVector iov[1] ATTRIBUTE_ALIGN(32);
-        iov[0].base = linkStatus;
-        iov[0].length = sizeof(linkStatus);
+        iov[0].base = reinterpret_cast< u8* >(linkStatus);
+        iov[0].length = sizeof(*linkStatus) * 8;
 
         IOSError err = krp::SO_ERR_TIMEDOUT;
-        for (u32 i = 0; i < 20; i++) {
+
+        while (true) {
             err = IOS_Ioctlv(fd, IOCTLV_NCD_GET_LINK_STATUS, 0, 1, iov);
+            err = convertNCDError(err, linkStatus);
             if (err >= 0) {
                 break;
             }
 
-            if (sleepAndTestForceClose(1)) {
-                err = krp::SO_ERR_CANCELED;
+            err = sleepAndTestForceClose(100, timeout);
+            if (err < 0) {
                 break;
             }
         }
 
-        IOS_Close(fd);
-        return err;
-    }
-
-    IOSError initNWC24() {
-        IOSFd fd = IOS_Open("/dev/net/kd/request", 0);
-        if (fd < 0) {
-            return fd;
-        }
-
-        u8 startup[32] ATTRIBUTE_ALIGN(32);
-
-        IOSError err = IOS_Ioctl(fd, IOCTL_NWC24_STARTUP_SOCKET, nullptr, 0, startup, sizeof(startup));
         IOS_Close(fd);
         return err;
     }
 
     IOSFd initSock() {
-        IOSFd fd = IOS_Open("/dev/net/ip/top", 0);
+        return IOS_Open("/dev/net/ip/top", 0);
+    }
+
+    IOSError convertNWC24Error(s32 nwc24Err, s32 soErr) {
+        s32 result = krp::SO_ERR_INVAL;
+        switch (nwc24Err) {
+        case NWC24_OK:
+            result = krp::SO_ERR_OK;
+            break;
+        case NWC24_ERR_MUTEX:
+        case NWC24_ERR_NOT_FOUND:
+            result = krp::SO_ERR_NOLINK;
+            break;
+        case NWC24_ERR_CONFIG_NETWORK:
+        case NWC24_ERR_FAILED:
+            result = soErr;
+            break;
+        case NWC24_ERR_FATAL:
+            result = krp::SO_ERR_FATAL;
+            break;
+        case NWC24_ERR_INPROGRESS:
+            result = krp::SO_ERR_INPROGRESS;
+            break;
+        }
+        return result;
+    }
+
+    IOSError initNWC24(OSTime timeout) {
+        IOSError err = krp::SO_ERR_OK;
+        NWC24Err soErr = NWC24_OK;
+        NWC24Err nwc24Err = NWC24_OK;
+
+        while (true) {
+            nwc24Err = NWC24iStartupSocket(&soErr);
+            if (nwc24Err != NWC24_ERR_INPROGRESS) {
+                break;
+            }
+
+            err = sleepAndTestForceClose(100, timeout);
+            if (err < 0) {
+                break;
+            }
+        }
+
+        if (err == krp::SO_ERR_OK) {
+            err = convertNWC24Error(nwc24Err, soErr);
+        }
+
+        return err;
+    }
+
+    IOSError getInterfaceError(IOSFd fd, IOSError& rError) {
+        SOArenaAllocator allocator(sArena);
+        IOSIoVector* iov = allocator.alloc< IOSIoVector >(3);
+        SOGetInterfaceOptParams* inParams = allocator.alloc< SOGetInterfaceOptParams >();
+        s32* length = allocator.alloc< s32 >();
+        s32* value = allocator.alloc< s32 >();
+
+        inParams->level = krp::SO_SOL_CONFIG;
+        inParams->option = krp::SO_CONFIG_ERROR;
+        *length = sizeof(s32);
+
+        iov[0].base = reinterpret_cast< u8* >(inParams);
+        iov[0].length = sizeof(*inParams);
+        iov[1].base = reinterpret_cast< u8* >(value);
+        iov[1].length = sizeof(*value);
+        iov[2].base = reinterpret_cast< u8* >(length);
+        iov[2].length = sizeof(*length);
+
+        IOSError err = IOS_Ioctlv(fd, IOCTLV_SO_GET_INTERFACE_OPT, 1, 2, iov);
+        if (err < 0) {
+            return err;
+        }
+
+        if (*length > sizeof(s32)) {
+            return krp::SO_ERR_INVAL;
+        }
+
+        rError = *value;
+        return krp::SO_ERR_OK;
+    }
+
+    IOSError initLocalIP(IOSFd fd, krp::IPAddress& localIP, OSTime timeout) {
+        while (true) {
+            IOSError interfaceErr = krp::SO_ERR_OK;
+            IOSError err = getInterfaceError(fd, interfaceErr);
+            if (err < 0) {
+                return err;
+            }
+
+            if (interfaceErr != 0) {
+                return interfaceErr;
+            }
+
+            u32 ip = IOS_Ioctl(fd, IOCTL_SO_GET_HOST_ID, nullptr, 0, nullptr, 0);
+            if (ip != 0) {
+                localIP = ip;
+                return krp::SO_ERR_OK;
+            }
+
+            err = sleepAndTestForceClose(100, timeout);
+            if (err < 0) {
+                return err;
+            }
+        }
+    }
+
+    IOSError initNetwork(IOSFd& rFd, krp::IPAddress& localIP, OSTime timeout) {
+        IOSError err = initNCD(timeout);
+        if (err < 0) {
+            return err;
+        }
+
+        IOSFd fd = initSock();
         if (fd < 0) {
             return fd;
         }
 
-        IOSError err = IOS_Ioctl(fd, IOCTL_SO_STARTUP, nullptr, 0, nullptr, 0);
+        err = initNWC24(timeout);
         if (err < 0) {
             IOS_Close(fd);
             return err;
         }
 
-        return fd;
-    }
-
-    IOSError initLocalIP(IOSFd fd, krp::IPAddress& rIP) {
-        for (u32 i = 0; i < 20; i++) {
-            u32 ip = IOS_Ioctl(fd, IOCTL_SO_GET_HOST_ID, nullptr, 0, nullptr, 0);
-            if (ip != 0) {
-                rIP = ip;
-                return krp::SO_ERR_OK;
-            }
-
-            if (sleepAndTestForceClose(1)) {
-                return krp::SO_ERR_CANCELED;
-            }
+        err = initLocalIP(fd, localIP, timeout);
+        if (err < 0) {
+            NWC24iCleanupSocket(nullptr);
+            IOS_Close(fd);
+            return err;
         }
 
-        return krp::SO_ERR_TIMEDOUT;
+        rFd = fd;
+        return krp::SO_ERR_OK;
     }
 
-    void initProc() {
+    void initNetworkTask() {
         IOSFd fd = -1;
         krp::IPAddress ip = 0;
 
-        IOSError err = initNWC24();
-        if (err >= 0) {
-            err = initNCD();
-        }
+        OSTime timeout = OSGetTime() + OSMillisecondsToTicks(cStartupTimeoutMs);
+        IOSError err = krp::SO_ERR_OK;
 
-        if (err >= 0) {
-            err = initSock();
-        }
-
-        if (err >= 0) {
-            err = initLocalIP(fd = err, ip);
+        for (u32 i = 0; i < cStartupAttempts; i++) {
+            err = initNetwork(fd, ip, timeout);
+            if (err != krp::SO_ERR_RETRY_STARTUP) {
+                break;
+            }
         }
 
         if (err < 0) {
-            if (fd >= 0) {
-                IOS_Close(fd);
-            }
-
             sFd = -1;
             sIP = 0;
             sError = err;
@@ -216,29 +258,42 @@ namespace {
 
         sForceClose = false;
     }
+
+    void resetInternalState(krp::NetworkState state) {
+        sFd = -1;
+        sIP = 0;
+        sError = krp::SO_ERR_OK;
+        sState = state;
+        sForceClose = false;
+    }
 }; // namespace
 
 namespace krp {
-    void NetworkFunction::init(bool wait) {
+    void NetworkFunction::setup() {
+        sArena.init(256, MR::getStationedHeapGDDR3());
+    }
+
+    void NetworkFunction::initSystem(bool wait) {
         if (sState != krp::NetworkState_Uninitialized) {
             return;
         }
 
         resetInternalState(krp::NetworkState_Initializing);
-        MR::startFunctionAsyncExecute(MR::Functor(&initProc), 10, "NetworkFunction::init");
+        MR::startFunctionAsyncExecute(MR::Functor(&initNetworkTask), 10, cInitTaskName);
 
         if (wait) {
-            MR::waitForEndFunctionAsyncExecute("NetworkFunction::init");
+            MR::waitForEndFunctionAsyncExecute(cInitTaskName);
         }
     }
 
-    void NetworkFunction::close() {
+    void NetworkFunction::closeSystem() {
         if (sState == krp::NetworkState_Initializing) {
             sForceClose = true;
-            MR::waitForEndFunctionAsyncExecute("NetworkFunction::init");
+            MR::waitForEndFunctionAsyncExecute(cInitTaskName);
         }
 
         if (sFd >= 0) {
+            NWC24iCleanupSocket(nullptr);
             IOS_Close(sFd);
         }
 
@@ -253,85 +308,85 @@ namespace krp {
         return sState;
     }
 
-    IOSFd NetworkFunction::initSocket(SOFamily domain, SOType type, u32 protocol) {
+    IOSFd NetworkFunction::socket(krp::SOFamily domain, krp::SOType type, u32 protocol) {
         if (sFd < 0) {
             return SO_ERR_NXIO;
         }
 
-        struct {
-            u32 domain;
-            u32 type;
-            u32 protocol;
-        } inParams ATTRIBUTE_ALIGN(32);
+        SOArenaAllocator allocator(sArena);
+        SOSocketParams* params = allocator.alloc< SOSocketParams >();
 
-        inParams.domain = domain;
-        inParams.type = type;
-        inParams.protocol = protocol;
-        return IOS_Ioctl(sFd, IOCTL_SO_SOCKET, &inParams, sizeof(inParams), nullptr, 0);
+        params->domain = domain;
+        params->type = type;
+        params->protocol = protocol;
+
+        return IOS_Ioctl(sFd, IOCTL_SO_SOCKET, params, sizeof(*params), nullptr, 0);
     }
 
-    IOSError NetworkFunction::closeSocket(IOSFd fd) {
+    IOSError NetworkFunction::close(IOSFd fd) {
         if (sFd < 0 || fd < 0) {
             return SO_ERR_NXIO;
         }
 
-        struct {
-            IOSFd fd;
-        } inParams ATTRIBUTE_ALIGN(32);
+        SOArenaAllocator allocator(sArena);
+        SOFdParams* params = allocator.alloc< SOFdParams >();
 
-        inParams.fd = fd;
-        return IOS_Ioctl(sFd, IOCTL_SO_CLOSE, &inParams, sizeof(inParams), nullptr, 0);
+        params->fd = fd;
+
+        return IOS_Ioctl(sFd, IOCTL_SO_CLOSE, params, sizeof(*params), nullptr, 0);
     }
 
-    IOSError NetworkFunction::bind(IOSFd fd, const SockAddress& rAddress) {
+    IOSError NetworkFunction::bind(IOSFd fd, const krp::SockAddress& rAddress) {
         if (sFd < 0 || fd < 0) {
             return SO_ERR_NXIO;
         }
 
-        struct {
-            IOSFd fd;
-            BOOL hasAddress;
-            SockAddress address;
-        } inParams ATTRIBUTE_ALIGN(32);
+        if (!rAddress.isValid()) {
+            return krp::SO_ERR_INVAL;
+        }
 
-        inParams.fd = fd;
-        inParams.hasAddress = TRUE;
-        memcpy(&inParams.address, &rAddress, sizeof(inParams.address));
-        return IOS_Ioctl(sFd, IOCTL_SO_BIND, &inParams, sizeof(inParams), nullptr, 0);
+        SOArenaAllocator allocator(sArena);
+        SOAddressParams* params = allocator.alloc< SOAddressParams >();
+
+        params->fd = fd;
+        params->hasAddress = TRUE;
+        memcpy(&params->address, &rAddress, sizeof(rAddress));
+
+        return IOS_Ioctl(sFd, IOCTL_SO_BIND, params, sizeof(*params), nullptr, 0);
     }
 
-    IOSError NetworkFunction::connect(IOSFd fd, const SockAddress& rAddress) {
+    IOSError NetworkFunction::connect(IOSFd fd, const krp::SockAddress& rAddress) {
         if (sFd < 0 || fd < 0) {
             return SO_ERR_NXIO;
         }
 
-        struct {
-            IOSFd fd;
-            BOOL hasAddress;
-            SockAddress address;
-        } inParams ATTRIBUTE_ALIGN(32);
+        if (!rAddress.isValid()) {
+            return krp::SO_ERR_INVAL;
+        }
 
-        inParams.fd = fd;
-        inParams.hasAddress = TRUE;
-        memcpy(&inParams.address, &rAddress, sizeof(inParams.address));
-        return IOS_Ioctl(sFd, IOCTL_SO_CONNECT, &inParams, sizeof(inParams), nullptr, 0);
+        SOArenaAllocator allocator(sArena);
+        SOAddressParams* params = allocator.alloc< SOAddressParams >();
+
+        params->fd = fd;
+        params->hasAddress = TRUE;
+        memcpy(&params->address, &rAddress, sizeof(rAddress));
+
+        return IOS_Ioctl(sFd, IOCTL_SO_CONNECT, params, sizeof(*params), nullptr, 0);
     }
 
-    IOSError NetworkFunction::fcntl(IOSFd fd, SOFcntlCommand cmd, SOFcntlFlags arg) {
+    IOSError NetworkFunction::fcntl(IOSFd fd, krp::SOFcntlCommand cmd, krp::SOFcntlFlags arg) {
         if (sFd < 0 || fd < 0) {
             return SO_ERR_NXIO;
         }
 
-        struct {
-            IOSFd fd;
-            u32 cmd;
-            u32 arg;
-        } inParams ATTRIBUTE_ALIGN(32);
+        SOArenaAllocator allocator(sArena);
+        SOFcntlParams* params = allocator.alloc< SOFcntlParams >();
 
-        inParams.fd = fd;
-        inParams.cmd = cmd;
-        inParams.arg = arg;
-        return IOS_Ioctl(sFd, IOCTL_SO_FCNTL, &inParams, sizeof(inParams), nullptr, 0);
+        params->fd = fd;
+        params->cmd = cmd;
+        params->arg = arg;
+
+        return IOS_Ioctl(sFd, IOCTL_SO_FCNTL, params, sizeof(*params), nullptr, 0);
     }
 
     IOSError NetworkFunction::listen(IOSFd fd, u32 backlog) {
@@ -339,123 +394,234 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        struct {
-            IOSFd fd;
-            u32 backlog;
-        } inParams ATTRIBUTE_ALIGN(32);
+        SOArenaAllocator allocator(sArena);
+        SOListenParams* params = allocator.alloc< SOListenParams >();
 
-        inParams.fd = fd;
-        inParams.backlog = backlog;
-        return IOS_Ioctl(sFd, IOCTL_SO_LISTEN, &inParams, sizeof(inParams), nullptr, 0);
+        params->fd = fd;
+        params->backlog = backlog;
+
+        return IOS_Ioctl(sFd, IOCTL_SO_LISTEN, params, sizeof(*params), nullptr, 0);
     }
 
-    IOSError NetworkFunction::accept(IOSFd fd, SockAddress& rAddress) {
+    IOSError NetworkFunction::accept(IOSFd fd, krp::SockAddress& rAddress) {
         if (sFd < 0 || fd < 0) {
             return SO_ERR_NXIO;
         }
 
-        struct {
-            IOSFd fd;
-        } inParams ATTRIBUTE_ALIGN(32);
+        SOArenaAllocator allocator(sArena);
+        SOFdParams* inParams = allocator.alloc< SOFdParams >();
+        krp::SockAddress* outParams = allocator.alloc< krp::SockAddress >();
 
-        inParams.fd = fd;
+        inParams->fd = fd;
 
-        struct {
-            SockAddress address;
-        } outParams ATTRIBUTE_ALIGN(32);
+        *outParams = krp::SockAddress();
 
-        IOSError err = IOS_Ioctl(sFd, IOCTL_SO_ACCEPT, &inParams, sizeof(inParams), &outParams, sizeof(outParams));
-        if (err > 0) {
-            rAddress = outParams.address;
+        IOSError err = IOS_Ioctl(sFd, IOCTL_SO_ACCEPT, inParams, sizeof(*inParams), outParams, sizeof(*outParams));
+        if (err >= 0) {
+            rAddress = *outParams;
         }
 
         return err;
     }
 
-    IOSError NetworkFunction::recv(IOSFd fd, void* pBuffer, u32 size, SOMessageFlags flags, SockAddress* pAddress) {
+    IOSError NetworkFunction::getSockName(IOSFd fd, krp::SockAddress& rAddress) {
         if (sFd < 0 || fd < 0) {
             return SO_ERR_NXIO;
         }
 
-        if (!IS_ALIGNED(pBuffer, 32)) {
+        SOArenaAllocator allocator(sArena);
+        SOFdParams* inParams = allocator.alloc< SOFdParams >();
+        krp::SockAddress* outParams = allocator.alloc< krp::SockAddress >();
+
+        inParams->fd = fd;
+
+        *outParams = krp::SockAddress();
+
+        IOSError err = IOS_Ioctl(sFd, IOCTL_SO_GET_SOCK_NAME, inParams, sizeof(*inParams), outParams, sizeof(*outParams));
+        if (err >= 0) {
+            rAddress = *outParams;
+        }
+
+        return err;
+    }
+
+    IOSError NetworkFunction::getSockOpt(IOSFd fd, krp::SOOptionLevel level, krp::SOOptionFlags option, void* pValue, u32* pSize) {
+        if (sFd < 0 || fd < 0) {
+            return SO_ERR_NXIO;
+        }
+
+        SOArenaAllocator allocator(sArena);
+        SOGetSockOptParams* outParams = allocator.alloc< SOGetSockOptParams >();
+
+        outParams->fd = fd;
+        outParams->level = level;
+        outParams->option = option;
+
+        IOSError err = IOS_Ioctl(sFd, IOCTL_SO_GET_SOCK_OPT, nullptr, 0, outParams, sizeof(*outParams));
+        if (err >= 0 && pSize != nullptr) {
+            u32 length = outParams->length;
+            if (length > sizeof(outParams->value)) {
+                return SO_ERR_INVAL;
+            }
+
+            if (*pSize >= length && pValue != nullptr) {
+                memcpy(pValue, outParams->value, length);
+            } else {
+                err = SO_ERR_INVAL;
+            }
+
+            *pSize = length;
+        }
+
+        return err;
+    }
+
+    IOSError NetworkFunction::setSockOpt(IOSFd fd, krp::SOOptionLevel level, krp::SOOptionFlags option, const void* pValue, u32 size) {
+        if (sFd < 0 || fd < 0) {
+            return SO_ERR_NXIO;
+        }
+
+        if (size > 20) {
             return SO_ERR_INVAL;
         }
 
-        struct {
-            IOSFd fd;
-            u32 flags;
-        } inParams ATTRIBUTE_ALIGN(32);
+        SOArenaAllocator allocator(sArena);
+        SOSetSockOptParams* inParams = allocator.alloc< SOSetSockOptParams >();
 
-        inParams.fd = fd;
-        inParams.flags = flags;
+        inParams->fd = fd;
+        inParams->level = level;
+        inParams->option = option;
+        inParams->length = size;
 
-        struct {
-            SockAddress address;
-        } outParams ATTRIBUTE_ALIGN(32);
+        if (pValue != nullptr) {
+            memcpy(inParams->value, pValue, size);
+        }
 
-        IOSIoVector iov[3] ATTRIBUTE_ALIGN(32);
-        iov[0].base = reinterpret_cast< u8* >(&inParams);
-        iov[0].length = sizeof(inParams);
+        return IOS_Ioctl(sFd, IOCTL_SO_SET_SOCK_OPT, inParams, sizeof(*inParams), nullptr, 0);
+    }
+
+    IOSError NetworkFunction::recv(IOSFd fd, void* pBuffer, u32 size, krp::SOMessageFlags flags, krp::SockAddress* pAddress) {
+        if (sFd < 0 || fd < 0) {
+            return SO_ERR_NXIO;
+        }
+
+        if (size > 0 && pBuffer == nullptr) {
+            return SO_ERR_INVAL;
+        }
+
+        if (size > 0x8000 || !IS_ALIGNED(pBuffer, 32)) {
+            return SO_ERR_INVAL;
+        }
+
+        SOArenaAllocator allocator(sArena);
+        IOSIoVector* iov = allocator.alloc< IOSIoVector >(3);
+        SORecvParams* inParams = allocator.alloc< SORecvParams >();
+        krp::SockAddress* outParams = allocator.alloc< krp::SockAddress >();
+
+        inParams->fd = fd;
+        inParams->flags = flags;
+
+        *outParams = krp::SockAddress();
+
+        iov[0].base = reinterpret_cast< u8* >(inParams);
+        iov[0].length = sizeof(*inParams);
         iov[1].base = static_cast< u8* >(pBuffer);
         iov[1].length = size;
-        iov[2].base = reinterpret_cast< u8* >(&outParams);
-        iov[2].length = pAddress != nullptr ? sizeof(outParams) : 0;
 
-        IOSError err = IOS_Ioctlv(sFd, IOCTLV_SO_RECV_FROM, 1, pAddress != nullptr ? 2 : 1, iov);
+        if (pAddress != nullptr) {
+            iov[2].base = reinterpret_cast< u8* >(outParams);
+            iov[2].length = sizeof(*outParams);
+        } else {
+            iov[2].base = nullptr;
+            iov[2].length = 0;
+        }
+
+        IOSError err = IOS_Ioctlv(sFd, IOCTLV_SO_RECV_FROM, 1, 2, iov);
+
         if (err >= 0 && pAddress != nullptr) {
-            *pAddress = outParams.address;
+            *pAddress = *outParams;
         }
 
         return err;
     }
 
-    IOSError NetworkFunction::send(IOSFd fd, const void* pBuffer, u32 size, SOMessageFlags flags, const SockAddress* pAddress) {
+    IOSError NetworkFunction::send(IOSFd fd, const void* pBuffer, u32 size, krp::SOMessageFlags flags, const krp::SockAddress* pAddress) {
         if (sFd < 0 || fd < 0) {
             return SO_ERR_NXIO;
         }
 
-        if (!IS_ALIGNED(pBuffer, 32)) {
+        if (size > 0 && pBuffer == nullptr) {
             return SO_ERR_INVAL;
         }
 
-        struct {
-            IOSFd fd;
-            u32 flags;
-            BOOL hasAddress;
-            SockAddress address;
-        } inParams ATTRIBUTE_ALIGN(32);
-
-        inParams.fd = fd;
-        inParams.flags = flags;
-
-        if (pAddress != nullptr) {
-            inParams.hasAddress = TRUE;
-            inParams.address = *pAddress;
-        } else {
-            inParams.hasAddress = FALSE;
+        if (size > 0x8000 || !IS_ALIGNED(pBuffer, 32)) {
+            return SO_ERR_INVAL;
         }
 
-        IOSIoVector iov[2] ATTRIBUTE_ALIGN(32);
+        if (pAddress != nullptr && !pAddress->isValid()) {
+            return SO_ERR_INVAL;
+        }
+
+        SOArenaAllocator allocator(sArena);
+        IOSIoVector* iov = allocator.alloc< IOSIoVector >(2);
+        SOSendParams* inParams = allocator.alloc< SOSendParams >();
+
+        inParams->fd = fd;
+        inParams->flags = flags;
+
+        if (pAddress != nullptr) {
+            inParams->hasAddress = TRUE;
+            memcpy(inParams->address, pAddress, sizeof(*pAddress));
+        } else {
+            inParams->hasAddress = FALSE;
+        }
+
         iov[0].base = static_cast< u8* >(const_cast< void* >(pBuffer));
         iov[0].length = size;
-        iov[1].base = reinterpret_cast< u8* >(&inParams);
-        iov[1].length = sizeof(inParams);
+        iov[1].base = reinterpret_cast< u8* >(inParams);
+        iov[1].length = sizeof(*inParams);
+
         return IOS_Ioctlv(sFd, IOCTLV_SO_SEND_TO, 2, 0, iov);
     }
 
-    IOSError NetworkFunction::shutdown(IOSFd fd, SOShutdownMode how) {
+    IOSError NetworkFunction::poll(krp::SockPoll* pPolls, u32 count, s64 timeout) {
+        if (sFd < 0) {
+            return SO_ERR_NXIO;
+        }
+
+        if (pPolls == nullptr) {
+            return SO_ERR_INVAL;
+        }
+
+        SOArenaAllocator allocator(sArena);
+        krp::SockPoll* outPolls = allocator.alloc< krp::SockPoll >(count);
+        s64* inTimeout = allocator.alloc< s64 >();
+
+        *inTimeout = timeout < 0 ? -1 : timeout;
+
+        u32 pollSize = count * sizeof(*outPolls);
+        memcpy(outPolls, pPolls, pollSize);
+
+        IOSError err = IOS_Ioctl(sFd, IOCTL_SO_POLL, inTimeout, sizeof(*inTimeout), outPolls, pollSize);
+        if (err >= 0) {
+            memcpy(pPolls, outPolls, pollSize);
+        }
+
+        return err;
+    }
+
+    IOSError NetworkFunction::shutdown(IOSFd fd, krp::SOShutdownMode how) {
         if (sFd < 0 || fd < 0) {
             return SO_ERR_NXIO;
         }
 
-        struct {
-            IOSFd fd;
-            u32 how;
-        } inParams ATTRIBUTE_ALIGN(32);
+        SOArenaAllocator allocator(sArena);
+        SOShutdownParams* inParams = allocator.alloc< SOShutdownParams >();
 
-        inParams.fd = fd;
-        inParams.how = how;
-        return IOS_Ioctl(sFd, IOCTL_SO_SHUTDOWN, &inParams, sizeof(inParams), nullptr, 0);
+        inParams->fd = fd;
+        inParams->how = how;
+
+        return IOS_Ioctl(sFd, IOCTL_SO_SHUTDOWN, inParams, sizeof(*inParams), nullptr, 0);
     }
 
     const IPAddress& NetworkFunction::getLocalIP() {

@@ -1,5 +1,6 @@
 #include "Karipon/Online/OnlineManager.hpp"
 #include "Karipon/Online/OnlinePacket.hpp"
+#include "Karipon/System/NetworkFunction.hpp"
 #include <Game/Animation/XanimePlayer.hpp>
 #include <Game/LiveActor/ModelManager.hpp>
 #include <Game/LiveActor/Nerve.hpp>
@@ -19,7 +20,9 @@ namespace {
 
 namespace krp {
     OnlineManager::OnlineManager() : NerveExecutor("OnlineManager"), mSocket(-1), mServerAddress(), mPacketBat(cPacketCount) {
-        mPacketArena = new (MR::getStationedHeapNapa(), cPacketAlign) u8[cPacketBufferSize * cPacketCount];
+        krp::NetworkFunction::setup();
+
+        mPacketArena = new (MR::getStationedHeapGDDR3(), cPacketAlign) u8[cPacketBufferSize * cPacketCount];
         mRecvBuffer = allocPacket();
         mSendBuffer = allocPacket();
 
@@ -33,21 +36,40 @@ namespace krp {
     }
 
     void OnlineManager::close() {
-        if (!isNerve(GET_NERVE_ANON(OnlineManagerNrvDisconnected))) {
-            krp::NetworkFunction::close();
-            setNerve(GET_NERVE_ANON(OnlineManagerNrvDisconnected));
+        if (isNerve(GET_NERVE_ANON(OnlineManagerNrvDisconnected))) {
+            return;
         }
+
+        if (mSocket >= 0) {
+            krp::NetworkFunction::close(mSocket);
+        }
+
+        mSocket = -1;
+        krp::NetworkFunction::closeSystem();
+        setNerve(GET_NERVE_ANON(OnlineManagerNrvDisconnected));
     }
 
     void OnlineManager::update() {
         updateNerve();
     }
 
+    bool OnlineManager::isDisconnected() const {
+        return isNerve(GET_NERVE_ANON(OnlineManagerNrvDisconnected));
+    }
+
+    bool OnlineManager::isConnecting() const {
+        return isNerve(GET_NERVE_ANON(OnlineManagerNrvConnecting));
+    }
+
+    bool OnlineManager::isConnected() const {
+        return isNerve(GET_NERVE_ANON(OnlineManagerNrvConnected));
+    }
+
     void OnlineManager::exeDisconnected() {}
 
     void OnlineManager::exeConnecting() {
         if (MR::isFirstStep(this)) {
-            krp::NetworkFunction::init();
+            krp::NetworkFunction::initSystem();
         }
 
         krp::NetworkState state = krp::NetworkFunction::getState();
@@ -56,12 +78,9 @@ namespace krp {
         }
 
         IOSError err = krp::NetworkFunction::getError();
-        if (err >= 0) {
-            mSocket = err = krp::NetworkFunction::initSocket(SO_AF_INET, SO_SOCK_DGRAM, 0);
-            if (err >= 0) {
-                setNerve(GET_NERVE_ANON(OnlineManagerNrvConnected));
-                return;
-            }
+        if (err >= 0 && initSocket()) {
+            setNerve(GET_NERVE_ANON(OnlineManagerNrvConnected));
+            return;
         }
 
         // TODO error handling
@@ -70,13 +89,16 @@ namespace krp {
 
     void OnlineManager::exeConnected() {
         for (u32 i = 0; i < 30; i++) {
-            IOSError err = krp::NetworkFunction::recv(mSocket, mRecvBuffer, cPacketBufferSize, SO_MSG_NONBLOCK);
+            IOSError err = krp::NetworkFunction::recv(mSocket, mRecvBuffer, cPacketBufferSize);
             if (err < 0) {
                 break;
             }
 
             krp::OnlinePacketStream stream(mRecvBuffer, err, cPacketBufferSize);
             krp::OnlinePacketHeader header(stream);
+            if (stream.isError()) {
+                continue;
+            }
 
             switch (header.mType) {
             case OnlinePacketType_Ping:
@@ -96,6 +118,29 @@ namespace krp {
                 break;
             }
         }
+    }
+
+    bool OnlineManager::initSocket() {
+        IOSFd fd = krp::NetworkFunction::socket(krp::SO_AF_INET, krp::SO_SOCK_DGRAM, 0);
+        if (fd < 0) {
+            return false;
+        }
+
+        IOSError err = krp::NetworkFunction::fcntl(fd, krp::SO_F_SETFL, krp::SO_O_NONBLOCK);
+        if (err >= 0) {
+            krp::SockAddress address;
+            address.mIP = 0;
+            address.mPort = 0;
+            err = krp::NetworkFunction::bind(fd, address);
+        }
+
+        if (err < 0) {
+            krp::NetworkFunction::close(fd);
+            return false;
+        }
+
+        mSocket = fd;
+        return true;
     }
 
     u8* OnlineManager::allocPacket() {
@@ -124,7 +169,33 @@ namespace krp {
     }
 
     void OnlineManager::recvPlayerData(krp::OnlinePacketStream& rStream, krp::OnlinePacketHeader& rHeader) {
+        // TODO: replace with proper OnlinePlayerState fetch
+        OnlinePlayerState& state = mRoom.mPlayerStates[rHeader.mPlayerID];
+        if (rHeader.mTimestamp < state.mLastPlayerDataTime) {
+            return;
+        }
+
+        state.mLastPlayerDataTime = rHeader.mTimestamp;
+
         krp::OnlinePacketPlayerData playerData(rStream);
+        if (rStream.isError()) {
+            return;
+        }
+
+        krp::OnlinePlayerActor* actor = state.mActor;
+        if (actor != nullptr) {
+            actor->mPosition = playerData.mPosition;
+            actor->mRotation = playerData.mRotation;
+            actor->mScale = playerData.mScale;
+
+            if (playerData.isOnFlag(krp::OnlinePacketPlayerData::Flag_SimpleAnim)) {
+                actor->changeAnimationSimple(playerData.mAnimName.mData);
+            } else {
+                actor->changeAnimationHash(playerData.mAnimHash);
+            }
+
+            actor->setAnimationParams(playerData.mAnimFrame, playerData.mAnimRate, playerData.mAnimWeights);
+        }
     }
 
     void OnlineManager::sendPlayerData() {
@@ -153,5 +224,27 @@ namespace krp {
         for (u32 i = 0; i < ARRAY_SIZE(playerData.mAnimWeights); i++) {
             playerData.mAnimWeights[i] = animePlayer->mWeights[i];
         }
+
+        krp::OnlinePacketStream stream(mSendBuffer, 0, sizeof(cPacketBufferSize));
+        krp::OnlinePacketHeader header(krp::OnlinePacketType_PlayerData, -1);
+        header.write(stream);
+        playerData.write(stream);
+
+        if (stream.isError()) {
+            return;
+        }
     }
+
+    void OnlineManager::recvPlayerStage(krp::OnlinePacketStream& rStream, krp::OnlinePacketHeader& rHeader) {
+        // TODO: replace with proper OnlinePlayerState fetch
+        OnlinePlayerState& state = mRoom.mPlayerStates[rHeader.mPlayerID];
+        if (rHeader.mTimestamp < state.mLastPlayerStageTime) {
+            return;
+        }
+
+        state.mLastPlayerStageTime = rHeader.mTimestamp;
+        state.mStageInfo.read(rStream);
+    }
+
+    void OnlineManager::sendPlayerStage() {}
 }; // namespace krp

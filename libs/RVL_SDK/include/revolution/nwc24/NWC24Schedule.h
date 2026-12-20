@@ -12,6 +12,14 @@ extern "C" {
 s32 NWC24SuspendScheduler(void);
 s32 NWC24ResumeScheduler(void);
 
+#ifdef TARGET_KRP
+NWC24Err NWC24iStartupSocket(NWC24Err* pSoErr);
+NWC24Err NWC24iCleanupSocket(NWC24Err* pSoErr);
+
+NWC24Err NWC24iLockSocket();
+NWC24Err NWC24iUnlockSocket();
+#endif
+
 #ifdef __cplusplus
 }
 #endif

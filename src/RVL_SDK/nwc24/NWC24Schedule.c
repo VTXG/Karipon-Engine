@@ -189,6 +189,24 @@ NWC24Err NWC24iRequestGenerateUserId(NWC24UserId* pUserId, u32* arg1) {
     return result;
 }
 
+#ifdef TARGET_KRP
+NWC24Err NWC24iStartupSocket(NWC24Err* pSoErr) {
+    return ExecNoParamCommand(0, 6, pSoErr);
+}
+
+NWC24Err NWC24iCleanupSocket(NWC24Err* pSoErr) {
+    return ExecNoParamCommand(0, 7, pSoErr);
+}
+
+NWC24Err NWC24iLockSocket() {
+    return ExecNoParamCommand(0, 8, NULL);
+}
+
+NWC24Err NWC24iUnlockSocket() {
+    return ExecNoParamCommand(0, 9, NULL);
+}
+#endif
+
 NWC24Err NWC24iTrySuspendForOpenLib(void) {
     NWC24Err result;
 

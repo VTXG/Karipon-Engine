@@ -108,16 +108,18 @@ namespace krp {
         }
     }
 
+    OnlinePacketHeader::OnlinePacketHeader() : mTimestamp(), mType(), mPlayerID() {}
+
+    OnlinePacketHeader::OnlinePacketHeader(u8 type, u8 playerID) : mTimestamp(OSGetTime()), mType(type), mPlayerID(playerID) {}
+
     void OnlinePacketHeader::read(krp::OnlinePacketStream& rStream) {
         rStream.read(&mTimestamp);
-        rStream.read(&mSize);
         rStream.read(&mType);
         rStream.read(&mPlayerID);
     }
 
     void OnlinePacketHeader::write(krp::OnlinePacketStream& rStream) {
         rStream.write(&mTimestamp);
-        rStream.write(&mSize);
         rStream.write(&mType);
         rStream.write(&mPlayerID);
     }
@@ -174,5 +176,21 @@ namespace krp {
         rStream.write(&mAnimFrame);
         rStream.write(&mAnimWeights);
         rStream.write(&mAnimRate);
+    }
+
+    OnlinePacketPlayerStage::OnlinePacketPlayerStage() : mSceneName(), mStageName(), mScenarioNo(), mSelectedScenarioNo() {}
+
+    void OnlinePacketPlayerStage::read(krp::OnlinePacketStream& rStream) {
+        rStream.readString(mSceneName.mData, sizeof(mSceneName.mData));
+        rStream.readString(mStageName.mData, sizeof(mStageName.mData));
+        rStream.read(&mScenarioNo);
+        rStream.read(&mSelectedScenarioNo);
+    }
+
+    void OnlinePacketPlayerStage::write(krp::OnlinePacketStream& rStream) {
+        rStream.writeString(mSceneName.mData, sizeof(mSceneName.mData));
+        rStream.writeString(mStageName.mData, sizeof(mStageName.mData));
+        rStream.write(&mScenarioNo);
+        rStream.write(&mSelectedScenarioNo);
     }
 }; // namespace krp

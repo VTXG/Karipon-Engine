@@ -5,6 +5,7 @@
 #include <Game/Util/ActorSensorUtil.hpp>
 #include <Game/Util/ActorShadowUtil.hpp>
 #include <Game/Util/DemoUtil.hpp>
+#include <Game/Util/JointUtil.hpp>
 #include <Game/Util/LiveActorUtil.hpp>
 #include <Game/Util/ObjUtil.hpp>
 #include <Game/Util/PlayerUtil.hpp>
@@ -16,7 +17,7 @@ namespace krp {
 
     void OnlinePlayerState::createActor() {
         if (mActor == nullptr) {
-            mActor = new krp::OnlinePlayerActor(this);
+            mActor = new krp::OnlinePlayerActor(*this);
             mActor->initWithoutIter();
         }
     }
@@ -29,12 +30,13 @@ namespace krp {
     }
 
     void OnlinePlayerState::reset() {
-        mStageName[0] = '\0';
-        mScenarioNo = -1;
+        mStageInfo = OnlinePacketPlayerStage();
+        mLastPlayerDataTime = 0;
+        mLastPlayerStageTime = 0;
     }
 
-    OnlinePlayerActor::OnlinePlayerActor(krp::OnlinePlayerState* pState)
-        : LiveActor("OnlinePlayerActor"), mState(pState), mXanimePlayer(), mXanimePlayerUpper() {}
+    OnlinePlayerActor::OnlinePlayerActor(krp::OnlinePlayerState& rState)
+        : LiveActor("OnlinePlayerActor"), mState(rState), mXanimePlayer(), mXanimePlayerUpper(), mHasJetTurtle() {}
 
     void OnlinePlayerActor::init(const JMapInfoIter& rIter) {
         mPosition.zero();
@@ -71,5 +73,84 @@ namespace krp {
         MR::startBtk(this, "GhostMario");
         MR::startBrk(this, "GhostMario");
         // updateVisibility();
+    }
+
+    void OnlinePlayerActor::changeAnimationSimple(const char* pName) {
+        MR::startBck(this, pName);
+
+        if (mXanimePlayer->_20->mAttribute == 0) {
+            mXanimePlayer->_20->mAttribute = 1;
+        }
+
+        bool isSpecialAnim = false;
+        if (strcmp(pName, "基本") == 0) {
+            isSpecialAnim = true;
+        } else if (strcmp(pName, "壁押し") == 0) {
+            isSpecialAnim = true;
+        } else if (strcmp(pName, "しゃがみ歩き") == 0) {
+            isSpecialAnim = true;
+        } else if (strcmp(pName, "がんばり走り") == 0) {
+            isSpecialAnim = true;
+        }
+
+        if (!isSpecialAnim) {
+            mXanimePlayer->_20->mAttribute = 1;
+        }
+    }
+
+    void OnlinePlayerActor::changeAnimationHash(u32 hash) {
+        mXanimePlayer->changeAnimationByHash(hash);
+
+        bool isSpecialAnim = false;
+        const char* animName = mXanimePlayer->getCurrentAnimationName();
+        if (strcmp(animName, "基本") == 0) {
+            isSpecialAnim = true;
+        }
+        if (strcmp(animName, "壁押し") == 0) {
+            isSpecialAnim = true;
+        }
+        if (strcmp(animName, "しゃがみ歩き") == 0) {
+            isSpecialAnim = true;
+        }
+        if (strcmp(animName, "がんばり走り") == 0) {
+            isSpecialAnim = true;
+        }
+        if (strcmp(animName, "スケートアクセルジャンプ") == 0) {
+            isSpecialAnim = true;
+        }
+        if (strcmp(animName, "スケートジャンプ2") == 0) {
+            isSpecialAnim = true;
+        }
+        if (strcmp(animName, "スケートジャンプ3") == 0) {
+            isSpecialAnim = true;
+        }
+
+        if (strstr(animName, "水泳ジェット") != nullptr) {
+            mHasJetTurtle = true;
+        } else if (strstr(animName, "カメ持ち") != nullptr) {
+            mHasJetTurtle = true;
+        } else if (strstr(animName, "投げ") != nullptr) {
+            mHasJetTurtle = false;
+            mXanimePlayerUpper->stopAnimation();
+            MR::getJoint(this, "Spine1")->setMtxCalc(nullptr);
+        }
+
+        if (mHasJetTurtle && (strcmp(animName, "基本") != 0 || strcmp(animName, "ジャンプ") != 0)) {
+            mXanimePlayerUpper->changeAnimation("ひろいウエイト");
+            mXanimePlayerUpper->overWriteMtxCalc(MR::getJointIndex(this, "PartsControl"));
+        }
+
+        if (!isSpecialAnim) {
+            mXanimePlayer->_20->mAttribute = 1;
+        }
+    }
+
+    void OnlinePlayerActor::setAnimationParams(f32 frame, f32 rate, const f32* pWeights) {
+        mXanimePlayer->_20->setFrame(frame);
+        mXanimePlayer->_20->setRate(rate);
+
+        for (u32 i = 0; i < 4; i++) {
+            mXanimePlayer->changeTrackWeight(i, pWeights[i]);
+        }
     }
 }; // namespace krp

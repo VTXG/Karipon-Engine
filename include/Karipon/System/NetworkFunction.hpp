@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Karipon/Globals.hpp"
 #include <private/iostypes.h>
 #include <revolution/types.h>
 
@@ -17,7 +18,6 @@ namespace krp {
         SO_MSG_NONE = 0,
         SO_MSG_OOB = 0x1,
         SO_MSG_PEEK = 0x2,
-        SO_MSG_NONBLOCK = 0x4, // TODO: investigate if this flag actually does something on real hardware
     };
 
     enum SOFcntlCommand {
@@ -36,6 +36,52 @@ namespace krp {
         SO_SHUT_RDWR = 2,
     };
 
+    enum SOOptionLevel {
+        SO_SOL_IP = 0,
+        SO_SOL_ICMP = 1,
+        SO_SOL_TCP = 6,
+        SO_SOL_UDP = 17,
+        SO_SOL_CONFIG = 0xFFFE,
+        SO_SOL_SOCKET = 0xFFFF,
+    };
+
+    enum SOOptionConfig {
+        SO_CONFIG_FILTER_INPUT = 0x1001,
+        SO_CONFIG_FILTER_OUTPUT = 0x1002,
+        SO_CONFIG_ERROR = 0x1003,
+        SO_CONFIG_MAC_ADDRESS = 0x1004,
+        SO_CONFIG_LINK_STATE = 0x1005,
+        SO_CONFIG_INTERFACE_STATISTICS = 0x1006,
+        SO_CONFIG_MUTE = 0x1007,
+    };
+
+    enum SOOptionFlags {
+        SO_OPT_REUSEADDR = 0x4,
+        SO_OPT_KEEPALIVE = 0x8,
+        SO_OPT_BROADCAST = 0x9,
+        SO_OPT_LINGER = 0x80,
+        SO_OPT_OOBINLINE = 0x100,
+        SO_OPT_SNDBUFF = 0x1001,
+        SO_OPT_RCVBUFF = 0x1002,
+        SO_OPT_SNDLOWAT = 0x1003,
+        SO_OPT_RCVLOWAT = 0x1004,
+        SO_OPT_TYPE = 0x1008,
+        SO_OPT_ERROR = 0x1009,
+    };
+
+    enum SOPollEvents {
+        SO_POLLRDNORM = 0x1,
+        SO_POLLRDBAND = 0x2,
+        SO_POLLPRI = 0x4,
+        SO_POLLWRNORM = 0x8,
+        SO_POLLWRBAND = 0x10,
+        SO_POLLERR = 0x20,
+        SO_POLLHUP = 0x40,
+        SO_POLLNVAL = 0x80,
+        SO_POLLIN = SO_POLLRDNORM | SO_POLLRDBAND,
+        SO_POLLOUT = SO_POLLWRNORM,
+    };
+
     enum SOReturnCode {
         SO_ERR_OK = 0,
         SO_ERR_2BIG = -1,
@@ -44,6 +90,7 @@ namespace krp {
         SO_ERR_ADDRNOTAVAIL = -4,
         SO_ERR_AFNOSUPPORT = -5,
         SO_ERR_AGAIN = -6,
+        SO_ERR_WOULDBLOCK = SO_ERR_AGAIN,
         SO_ERR_ALREADY = -7,
         SO_ERR_BADF = -8,
         SO_ERR_BADMSG = -9,
@@ -116,46 +163,61 @@ namespace krp {
         SO_ERR_TIMEDOUT = -76,
         SO_ERR_TXTBSY = -77,
         SO_ERR_XDEV = -78,
-    };
 
-    struct MACAddress {
-        /* 0x00 */ u8 mOctets[6];
+        SO_ERR_RETRY_STARTUP = -112,
+        SO_ERR_FATAL = static_cast< int >(0x80000000),
     };
 
     struct IPAddress {
         IPAddress() : mAddress() {}
         IPAddress(u32 address) : mAddress(address) {}
 
-        bool operator==(const IPAddress& rOther) const {
+        bool operator==(const krp::IPAddress& rOther) const {
             return mAddress == rOther.mAddress;
         }
 
-        bool operator!=(const IPAddress& rOther) const {
+        bool operator!=(const krp::IPAddress& rOther) const {
             return !(*this == rOther);
         }
 
         union {
-            /* 0x00 */ u32 mAddress;
-            /* 0x00 */ u8 mOctets[4];
+            /* 0x0 */ u32 mAddress;
+            /* 0x0 */ u8 mOctets[4];
         };
     };
 
-    struct SockAddress {
-        SockAddress() : mLength(sizeof(SockAddress)), mFamily(SO_AF_INET), mPort(), mIP() {}
+    KRP_ASSERT(sizeof(krp::IPAddress) == 4);
 
-        bool operator==(const SockAddress& rOther) const {
+    struct SockAddress {
+        SockAddress() : mLength(sizeof(krp::SockAddress)), mFamily(SO_AF_INET), mPort(), mIP() {}
+
+        bool isValid() const {
+            return mLength == sizeof(krp::SockAddress);
+        }
+
+        bool operator==(const krp::SockAddress& rOther) const {
             return mIP == rOther.mIP && mPort == rOther.mPort;
         }
 
-        bool operator!=(const SockAddress& rOther) const {
+        bool operator!=(const krp::SockAddress& rOther) const {
             return !(*this == rOther);
         }
 
-        /* 0x00 */ u8 mLength;
-        /* 0x01 */ u8 mFamily;
-        /* 0x02 */ u16 mPort;
-        /* 0x04 */ IPAddress mIP;
+        /* 0x0 */ u8 mLength;
+        /* 0x1 */ u8 mFamily;
+        /* 0x2 */ u16 mPort;
+        /* 0x4 */ IPAddress mIP;
     };
+
+    KRP_ASSERT(sizeof(krp::SockAddress) == 8);
+
+    struct SockPoll {
+        /* 0x0 */ IOSFd mFd;
+        /* 0x4 */ u32 mEvents;
+        /* 0x8 */ u32 mRevents;
+    };
+
+    KRP_ASSERT(sizeof(krp::SockPoll) == 12);
 
     enum NetworkState {
         NetworkState_Uninitialized,
@@ -164,22 +226,27 @@ namespace krp {
     };
 
     class NetworkFunction {
-    public:        
-        static void init(bool wait = false);
-        static void close();
+    public:
+        static void setup();
+        static void initSystem(bool wait = false);
+        static void closeSystem();
         static IOSError getError();
         static NetworkState getState();
 
-        static IOSFd initSocket(SOFamily domain, SOType type, u32 protocol);
-        static IOSError closeSocket(IOSFd fd);
-        static IOSError bind(IOSFd fd, const SockAddress& rAddress);
-        static IOSError connect(IOSFd fd, const SockAddress& rAddress);
-        static IOSError fcntl(IOSFd fd, SOFcntlCommand cmd, SOFcntlFlags arg);
+        static IOSFd socket(SOFamily domain, SOType type, u32 protocol);
+        static IOSError close(IOSFd fd);
+        static IOSError bind(IOSFd fd, const krp::SockAddress& rAddress);
+        static IOSError connect(IOSFd fd, const krp::SockAddress& rAddress);
+        static IOSError fcntl(IOSFd fd, SOFcntlCommand cmd, krp::SOFcntlFlags arg);
         static IOSError listen(IOSFd fd, u32 backlog);
-        static IOSError accept(IOSFd fd, SockAddress& rAddress);
-        static IOSError recv(IOSFd fd, void* pBuffer, u32 size, SOMessageFlags flags, SockAddress* pAddress = nullptr);
-        static IOSError send(IOSFd fd, const void* pBuffer, u32 size, SOMessageFlags flags, const SockAddress* pAddress = nullptr);
-        static IOSError shutdown(IOSFd fd, SOShutdownMode how);
+        static IOSError accept(IOSFd fd, krp::SockAddress& rAddress);
+        static IOSError getSockName(IOSFd fd, krp::SockAddress& rAddress);
+        static IOSError getSockOpt(IOSFd fd, krp::SOOptionLevel level, krp::SOOptionFlags option, void* pValue, u32* pSize);
+        static IOSError setSockOpt(IOSFd fd, krp::SOOptionLevel level, krp::SOOptionFlags option, const void* pValue, u32 size);
+        static IOSError recv(IOSFd fd, void* pBuffer, u32 size, krp::SOMessageFlags flags = SO_MSG_NONE, krp::SockAddress* pAddress = nullptr);
+        static IOSError send(IOSFd fd, const void* pBuffer, u32 size, krp::SOMessageFlags flags = SO_MSG_NONE, const krp::SockAddress* pAddress = nullptr);
+        static IOSError poll(krp::SockPoll* pPolls, u32 count, s64 timeout);
+        static IOSError shutdown(IOSFd fd, krp::SOShutdownMode how);
         static const IPAddress& getLocalIP();
     };
 }; // namespace krp

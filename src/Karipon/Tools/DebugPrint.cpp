@@ -1,4 +1,5 @@
 #include "Karipon/Tools/DebugPrint.hpp"
+#include "Karipon/Online/OnlineManager.hpp"
 #include "Karipon/Tools/KeyboardFunction.hpp"
 #include <Game/NameObj/NameObjHolder.hpp>
 #include <Game/System/FileLoader.hpp>
@@ -69,22 +70,46 @@ namespace {
             f32 fps = span == 0 ? 0.0f : static_cast< f32 >(OS_TIMER_CLOCK) / static_cast< f32 >(span);
             rContext.printTextF(false, L"FPS : %.0f\n", fps);
 
-            FileLoader* pFileLoader = SingletonHolder< FileLoader >::get();
-            ArchiveHolder* pArchiveHolder = pFileLoader->mArchiveHolder;
-            FileHolder* pFileHolder = pFileLoader->mFileHolder;
-            rContext.printTextF(false, L"File Info : %d requests, %d/%d archives, %d/%d files\n", pFileLoader->mRequestedFileCount,
-                                pArchiveHolder->mEntries.mCount, pArchiveHolder->mEntries.capacity(), pFileHolder->mEntries.mCount,
-                                pFileHolder->mEntries.capacity());
+            FileLoader* fileLoader = SingletonHolder< FileLoader >::get();
+            ArchiveHolder* archiveHolder = fileLoader->mArchiveHolder;
+            FileHolder* fileHolder = fileLoader->mFileHolder;
+            rContext.printTextF(false, L"File Info : %d requests, %d/%d archives, %d/%d files\n", fileLoader->mRequestedFileCount,
+                                archiveHolder->mEntries.mCount, archiveHolder->mEntries.capacity(), fileHolder->mEntries.mCount,
+                                fileHolder->mEntries.capacity());
 
-            NameObjHolder* pNameObjHolder = SingletonHolder< GameSystem >::get()->mSceneController->mObjHolder;
-            rContext.printTextF(false, L"Object Info : %d/%d objects\n", pNameObjHolder->getObjArraySize(), pNameObjHolder->getObjArrayCapacity());
+            NameObjHolder* nameObjHolder = SingletonHolder< GameSystem >::get()->mSceneController->mObjHolder;
+            rContext.printTextF(false, L"Object Info : %d/%d objects\n", nameObjHolder->getObjArraySize(), nameObjHolder->getObjArrayCapacity());
             printHeapInfo(rContext, JKRHeap::sRootHeap, 0);
         }
-    } // namespace DiagnosticsPage
+    }; // namespace DiagnosticsPage
 
     namespace OnlinePage {
-        static void update(krp::DebugPrint::Context& rContext) {}
-    } // namespace OnlinePage
+        krp::OnlineManager* getOnlineManager() {
+            return MR::getGameSystemObjHolder()->mOnlineManager;
+        }
+
+        static void update(krp::DebugPrint::Context& rContext) {
+            krp::OnlineManager* manager = getOnlineManager();
+
+            if (manager->isDisconnected()) {
+                if (rContext.printText(true, L"[Connect]\n")) {
+                    manager->init();
+                }
+            }
+
+            if (manager->isConnecting()) {
+                rContext.printText(false, L"Connecting...\n");
+            }
+
+            if (manager->isConnected()) {
+                rContext.printText(false, L"Connected\n");
+
+                if (rContext.printText(true, L"[Disconnect]\n")) {
+                    manager->close();
+                }
+            }
+        }
+    }; // namespace OnlinePage
 
     static const f32 cFontSizeWidth = 10.0f;
     static const f32 cFontSizeHeight = 12.0f;
@@ -252,4 +277,4 @@ namespace krp {
             mSelectIndex = 0;
         }
     }
-} // namespace krp
+}; // namespace krp
