@@ -233,7 +233,7 @@ namespace krp {
         static IOSError getError();
         static NetworkState getState();
 
-        static IOSFd socket(SOFamily domain, SOType type, u32 protocol);
+        static IOSFd socket(krp::SOFamily domain, krp::SOType type, u32 protocol);
         static IOSError close(IOSFd fd);
         static IOSError bind(IOSFd fd, const krp::SockAddress& rAddress);
         static IOSError connect(IOSFd fd, const krp::SockAddress& rAddress);

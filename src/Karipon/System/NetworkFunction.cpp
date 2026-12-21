@@ -1,5 +1,6 @@
 #include "Karipon/System/NetworkFunction.hpp"
 #include "Karipon/System/NetworkInternal.hpp"
+#include "Karipon/Util/MemoryUtil.hpp"
 #include <Game/Util/Functor.hpp>
 #include <Game/Util/MemoryUtil.hpp>
 #include <Game/Util/SystemUtil.hpp>
@@ -18,7 +19,7 @@ Special thanks to:
 */
 
 namespace {
-    static SOArenaAllocator sArena;
+    static krp::ArenaAllocator sArena;
 
     static const char cInitTaskName[] = "::initNetworkTask";
     static const s32 cStartupTimeoutMs = 60000;
@@ -68,7 +69,7 @@ namespace {
             return fd;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         IOSIoVector* iov = allocator.alloc< IOSIoVector >(1);
         s32* linkStatus = allocator.alloc< s32 >(8);
 
@@ -147,7 +148,7 @@ namespace {
     }
 
     IOSError getInterfaceError(IOSFd fd, IOSError& rError) {
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         IOSIoVector* iov = allocator.alloc< IOSIoVector >(3);
         SOGetInterfaceOptParams* inParams = allocator.alloc< SOGetInterfaceOptParams >();
         s32* length = allocator.alloc< s32 >();
@@ -313,7 +314,7 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOSocketParams* params = allocator.alloc< SOSocketParams >();
 
         params->domain = domain;
@@ -328,7 +329,7 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOFdParams* params = allocator.alloc< SOFdParams >();
 
         params->fd = fd;
@@ -345,7 +346,7 @@ namespace krp {
             return krp::SO_ERR_INVAL;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOAddressParams* params = allocator.alloc< SOAddressParams >();
 
         params->fd = fd;
@@ -364,7 +365,7 @@ namespace krp {
             return krp::SO_ERR_INVAL;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOAddressParams* params = allocator.alloc< SOAddressParams >();
 
         params->fd = fd;
@@ -379,7 +380,7 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOFcntlParams* params = allocator.alloc< SOFcntlParams >();
 
         params->fd = fd;
@@ -394,7 +395,7 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOListenParams* params = allocator.alloc< SOListenParams >();
 
         params->fd = fd;
@@ -408,7 +409,7 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOFdParams* inParams = allocator.alloc< SOFdParams >();
         krp::SockAddress* outParams = allocator.alloc< krp::SockAddress >();
 
@@ -429,7 +430,7 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOFdParams* inParams = allocator.alloc< SOFdParams >();
         krp::SockAddress* outParams = allocator.alloc< krp::SockAddress >();
 
@@ -450,7 +451,7 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOGetSockOptParams* outParams = allocator.alloc< SOGetSockOptParams >();
 
         outParams->fd = fd;
@@ -485,7 +486,7 @@ namespace krp {
             return SO_ERR_INVAL;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOSetSockOptParams* inParams = allocator.alloc< SOSetSockOptParams >();
 
         inParams->fd = fd;
@@ -513,7 +514,7 @@ namespace krp {
             return SO_ERR_INVAL;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         IOSIoVector* iov = allocator.alloc< IOSIoVector >(3);
         SORecvParams* inParams = allocator.alloc< SORecvParams >();
         krp::SockAddress* outParams = allocator.alloc< krp::SockAddress >();
@@ -562,7 +563,7 @@ namespace krp {
             return SO_ERR_INVAL;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         IOSIoVector* iov = allocator.alloc< IOSIoVector >(2);
         SOSendParams* inParams = allocator.alloc< SOSendParams >();
 
@@ -593,7 +594,7 @@ namespace krp {
             return SO_ERR_INVAL;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         krp::SockPoll* outPolls = allocator.alloc< krp::SockPoll >(count);
         s64* inTimeout = allocator.alloc< s64 >();
 
@@ -615,7 +616,7 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        SOArenaAllocator allocator(sArena);
+        krp::ArenaAllocator allocator(sArena);
         SOShutdownParams* inParams = allocator.alloc< SOShutdownParams >();
 
         inParams->fd = fd;
