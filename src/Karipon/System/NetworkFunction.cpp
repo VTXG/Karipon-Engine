@@ -351,7 +351,7 @@ namespace krp {
 
         params->fd = fd;
         params->hasAddress = TRUE;
-        memcpy(&params->address, &rAddress, sizeof(rAddress));
+        memcpy(params->address, &rAddress, sizeof(rAddress));
 
         return IOS_Ioctl(sFd, IOCTL_SO_BIND, params, sizeof(*params), nullptr, 0);
     }
@@ -370,7 +370,7 @@ namespace krp {
 
         params->fd = fd;
         params->hasAddress = TRUE;
-        memcpy(&params->address, &rAddress, sizeof(rAddress));
+        memcpy(params->address, &rAddress, sizeof(rAddress));
 
         return IOS_Ioctl(sFd, IOCTL_SO_CONNECT, params, sizeof(*params), nullptr, 0);
     }
