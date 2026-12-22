@@ -45,6 +45,10 @@ namespace krp {
             write(static_cast< const void* >(pData), sizeof(*pData));
         }
 
+        u8* getData() const {
+            return mData;
+        }
+
         u32 getPosition() const {
             return mPosition;
         }
@@ -69,11 +73,15 @@ namespace krp {
         bool mIsError;
     };
 
-    template < u32 Size >
+    template < u32 Capacity >
     class OnlineString {
     public:
         OnlineString() {
             clear();
+        }
+
+        char* get() const {
+            return mData;
         }
 
         void set(const char* pString) {
@@ -84,7 +92,16 @@ namespace krp {
             mData[0] = '\0';
         }
 
-        char mData[Size];
+        u32 length() const {
+            return strlen(mData);
+        }
+
+        u32 capacity() const {
+            return Capacity;
+        }
+
+    private:
+        char mData[Capacity];
     };
 
     class OnlinePacketHeader {

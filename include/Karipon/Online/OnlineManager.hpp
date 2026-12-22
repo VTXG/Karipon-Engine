@@ -40,9 +40,9 @@ namespace krp {
         void freePacket(u8* pData);
 
         void recvPlayerData(krp::OnlinePacketStream& rStream, krp::OnlinePacketHeader& rHeader);
-        void sendPlayerData();
         void recvPlayerStage(krp::OnlinePacketStream& rStream, krp::OnlinePacketHeader& rHeader);
-        void sendPlayerStage();
+        void updatePlayerData();
+        void updatePlayerStage();
 
         IOSFd mSocket;
         SockAddress mServerAddress;

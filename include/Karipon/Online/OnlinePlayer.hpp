@@ -3,6 +3,7 @@
 #include "Karipon/Online/OnlinePacket.hpp"
 #include <Game/LiveActor/LiveActor.hpp>
 
+class SceneControlInfo;
 class XanimePlayer;
 
 namespace krp {
@@ -15,6 +16,8 @@ namespace krp {
         void createActor();
         void destroyActor();
         void reset();
+
+        bool trySyncWithSceneControlInfo(SceneControlInfo& rSceneControlInfo);
 
         krp::OnlinePlayerActor* mActor;
         krp::OnlinePacketPlayerStage mStageInfo;

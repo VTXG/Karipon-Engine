@@ -2,6 +2,7 @@
 #include <Game/Animation/XanimeCore.hpp>
 #include <Game/Animation/XanimePlayer.hpp>
 #include <Game/LiveActor/ModelManager.hpp>
+#include <Game/System/GameSystemSceneController.hpp>
 #include <Game/Util/ActorSensorUtil.hpp>
 #include <Game/Util/ActorShadowUtil.hpp>
 #include <Game/Util/DemoUtil.hpp>
@@ -9,6 +10,7 @@
 #include <Game/Util/LiveActorUtil.hpp>
 #include <Game/Util/ObjUtil.hpp>
 #include <Game/Util/PlayerUtil.hpp>
+#include <Game/Util/StringUtil.hpp>
 
 namespace krp {
     OnlinePlayerState::OnlinePlayerState() {
@@ -33,6 +35,32 @@ namespace krp {
         mStageInfo = OnlinePacketPlayerStage();
         mLastPlayerDataTime = 0;
         mLastPlayerStageTime = 0;
+    }
+
+    bool OnlinePlayerState::trySyncWithSceneControlInfo(SceneControlInfo& rSceneControlInfo) {
+        bool updated = false;
+
+        if (MR::isEqualString(mStageInfo.mSceneName.get(), rSceneControlInfo.mScene)) {
+            mStageInfo.mSceneName.set(rSceneControlInfo.mScene);
+            updated = true;
+        }
+
+        if (MR::isEqualString(mStageInfo.mStageName.get(), rSceneControlInfo.mStage)) {
+            mStageInfo.mStageName.set(rSceneControlInfo.mStage);
+            updated = true;
+        }
+
+        if (mStageInfo.mScenarioNo != rSceneControlInfo.mScenarioNo) {
+            mStageInfo.mScenarioNo = rSceneControlInfo.mScenarioNo;
+            updated = true;
+        }
+
+        if (mStageInfo.mSelectedScenarioNo != rSceneControlInfo.mSelectedScenarioNo) {
+            mStageInfo.mSelectedScenarioNo = rSceneControlInfo.mSelectedScenarioNo;
+            updated = true;
+        }
+
+        return updated;
     }
 
     OnlinePlayerActor::OnlinePlayerActor(krp::OnlinePlayerState& rState)

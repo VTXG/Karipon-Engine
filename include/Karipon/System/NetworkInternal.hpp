@@ -24,6 +24,7 @@ enum {
 enum {
     NCD_ERR_NONE = 0,
     NCD_ERR_FATAL = -1,
+    NCD_ERR_IPC = -2,
     NCD_ERR_INPROGRESS = -8,
 };
 

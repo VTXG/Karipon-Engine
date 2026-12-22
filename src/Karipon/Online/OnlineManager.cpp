@@ -6,16 +6,24 @@
 #include <Game/LiveActor/Nerve.hpp>
 #include <Game/Player/MarioAccess.hpp>
 #include <Game/Player/MarioActor.hpp>
+#include <Game/System/GameSystem.hpp>
+#include <Game/System/GameSystemSceneController.hpp>
 #include <Game/Util/HashUtil.hpp>
 #include <Game/Util/MemoryUtil.hpp>
 #include <Game/Util/MtxUtil.hpp>
 #include <Game/Util/NerveUtil.hpp>
+#include <Game/Util/SceneUtil.hpp>
+#include <Game/Util/SingletonHolder.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 
 namespace {
     NEW_NERVE(OnlineManagerNrvDisconnected, krp::OnlineManager, Disconnected);
     NEW_NERVE(OnlineManagerNrvConnecting, krp::OnlineManager, Connecting);
     NEW_NERVE(OnlineManagerNrvConnected, krp::OnlineManager, Connected);
+
+    GameSystemSceneController* getSceneController() {
+        return SingletonHolder< GameSystem >::get()->mSceneController;
+    }
 }; // namespace
 
 namespace krp {
@@ -90,6 +98,10 @@ namespace krp {
     void OnlineManager::exeConnected() {
         for (u32 i = 0; i < 30; i++) {
             IOSError err = krp::NetworkFunction::recv(mSocket, mRecvBuffer, cPacketBufferSize);
+            if (err == krp::SO_ERR_AGAIN) {
+                break;
+            }
+
             if (err < 0) {
                 break;
             }
@@ -189,7 +201,7 @@ namespace krp {
             actor->mScale = playerData.mScale;
 
             if (playerData.isOnFlag(krp::OnlinePacketPlayerData::Flag_SimpleAnim)) {
-                actor->changeAnimationSimple(playerData.mAnimName.mData);
+                actor->changeAnimationSimple(playerData.mAnimName.get());
             } else {
                 actor->changeAnimationHash(playerData.mAnimHash);
             }
@@ -198,7 +210,18 @@ namespace krp {
         }
     }
 
-    void OnlineManager::sendPlayerData() {
+    void OnlineManager::recvPlayerStage(krp::OnlinePacketStream& rStream, krp::OnlinePacketHeader& rHeader) {
+        // TODO: replace with proper OnlinePlayerState fetch
+        OnlinePlayerState& state = mRoom.mPlayerStates[rHeader.mPlayerID];
+        if (rHeader.mTimestamp < state.mLastPlayerStageTime) {
+            return;
+        }
+
+        state.mLastPlayerStageTime = rHeader.mTimestamp;
+        state.mStageInfo.read(rStream);
+    }
+
+    void OnlineManager::updatePlayerData() {
         krp::OnlinePacketPlayerData playerData;
 
         MarioActor* marioActor = MarioAccess::getPlayerActor();
@@ -233,18 +256,25 @@ namespace krp {
         if (stream.isError()) {
             return;
         }
+
+        // TODO error handling
+        IOSError err = krp::NetworkFunction::send(mSocket, stream.getData(), stream.getSize(), SO_MSG_NONE, &mServerAddress);
     }
 
-    void OnlineManager::recvPlayerStage(krp::OnlinePacketStream& rStream, krp::OnlinePacketHeader& rHeader) {
+    void OnlineManager::updatePlayerStage() {
         // TODO: replace with proper OnlinePlayerState fetch
-        OnlinePlayerState& state = mRoom.mPlayerStates[rHeader.mPlayerID];
-        if (rHeader.mTimestamp < state.mLastPlayerStageTime) {
+        OnlinePlayerState& state = mRoom.mPlayerStates[0];
+        if (!state.trySyncWithSceneControlInfo(getSceneController()->mCurrSceneControlInfo)) {
             return;
         }
 
-        state.mLastPlayerStageTime = rHeader.mTimestamp;
-        state.mStageInfo.read(rStream);
-    }
+        krp::OnlinePacketStream stream(mSendBuffer, 0, sizeof(cPacketBufferSize));
+        krp::OnlinePacketHeader header(krp::OnlinePacketType_PlayerStage, -1);
+        header.write(stream);
+        state.mStageInfo.write(stream);
 
-    void OnlineManager::sendPlayerStage() {}
+        if (stream.isError()) {
+            return;
+        }
+    }
 }; // namespace krp

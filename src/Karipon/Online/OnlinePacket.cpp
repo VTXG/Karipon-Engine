@@ -1,5 +1,4 @@
 #include "Karipon/Online/OnlinePacket.hpp"
-#include "JSystem/JGeometry/TVec.hpp"
 #include <Game/Util/MathUtil.hpp>
 #include <cstring>
 
@@ -145,7 +144,7 @@ namespace krp {
         rStream.read(&mScale);
 
         if (isOnFlag(Flag_SimpleAnim)) {
-            rStream.readString(mAnimName.mData, sizeof(mAnimName.mData));
+            rStream.readString(mAnimName.get(), mAnimName.capacity());
         } else {
             rStream.read(&mAnimHash);
         }
@@ -168,7 +167,7 @@ namespace krp {
         rStream.write(&mScale);
 
         if (isOnFlag(Flag_SimpleAnim)) {
-            rStream.writeString(mAnimName.mData, sizeof(mAnimName.mData));
+            rStream.writeString(mAnimName.get(), mAnimName.capacity());
         } else {
             rStream.write(&mAnimHash);
         }
@@ -181,15 +180,15 @@ namespace krp {
     OnlinePacketPlayerStage::OnlinePacketPlayerStage() : mSceneName(), mStageName(), mScenarioNo(), mSelectedScenarioNo() {}
 
     void OnlinePacketPlayerStage::read(krp::OnlinePacketStream& rStream) {
-        rStream.readString(mSceneName.mData, sizeof(mSceneName.mData));
-        rStream.readString(mStageName.mData, sizeof(mStageName.mData));
+        rStream.readString(mSceneName.get(), mSceneName.capacity());
+        rStream.readString(mStageName.get(), mStageName.capacity());
         rStream.read(&mScenarioNo);
         rStream.read(&mSelectedScenarioNo);
     }
 
     void OnlinePacketPlayerStage::write(krp::OnlinePacketStream& rStream) {
-        rStream.writeString(mSceneName.mData, sizeof(mSceneName.mData));
-        rStream.writeString(mStageName.mData, sizeof(mStageName.mData));
+        rStream.writeString(mSceneName.get(), mSceneName.capacity());
+        rStream.writeString(mStageName.get(), mStageName.capacity());
         rStream.write(&mScenarioNo);
         rStream.write(&mSelectedScenarioNo);
     }

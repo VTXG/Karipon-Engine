@@ -45,9 +45,9 @@ namespace {
         return krp::SO_ERR_OK;
     }
 
-    IOSError convertNCDError(IOSError err, s32* pLinkStatus) {
+    s32 convertNCDStatus(IOSError err, const s32* pLinkStatus) {
         if (err < 0) {
-            return err;
+            return NCD_ERR_IPC;
         }
 
         s32 status = pLinkStatus[0];
@@ -56,11 +56,7 @@ namespace {
             status = status >= 0 ? status : NCD_ERR_FATAL;
         }
 
-        if (err == NCD_LINKSTATUS_NONE) {
-            err = krp::SO_ERR_NOENT;
-        }
-
-        return err;
+        return status;
     }
 
     IOSError initNCD(OSTime timeout) {
@@ -76,23 +72,42 @@ namespace {
         iov[0].base = reinterpret_cast< u8* >(linkStatus);
         iov[0].length = sizeof(*linkStatus) * 8;
 
-        IOSError err = krp::SO_ERR_TIMEDOUT;
+        s32 status = NCD_LINKSTATUS_WORKING;
 
         while (true) {
-            err = IOS_Ioctlv(fd, IOCTLV_NCD_GET_LINK_STATUS, 0, 1, iov);
-            err = convertNCDError(err, linkStatus);
-            if (err >= 0) {
+            IOSError err = IOS_Ioctlv(fd, IOCTLV_NCD_GET_LINK_STATUS, 0, 1, iov);
+            status = convertNCDStatus(err, linkStatus);
+            if (status != NCD_ERR_INPROGRESS && status != NCD_LINKSTATUS_WORKING) {
                 break;
             }
 
             err = sleepAndTestForceClose(100, timeout);
             if (err < 0) {
-                break;
+                IOS_Close(fd);
+
+                if (err == krp::SO_ERR_CANCELED) {
+                    return err;
+                }
+
+                if (status == NCD_LINKSTATUS_WORKING) {
+                    return krp::SO_ERR_LINK_UP_TIMEOUT;
+                }
+
+                return krp::SO_ERR_FATAL;
             }
         }
 
         IOS_Close(fd);
-        return err;
+
+        if (status < 0) {
+            return krp::SO_ERR_FATAL;
+        }
+
+        if (status == NCD_LINKSTATUS_NONE) {
+            return krp::SO_ERR_NOENT;
+        }
+
+        return krp::SO_ERR_OK;
     }
 
     IOSFd initSock() {
@@ -342,7 +357,7 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        if (!rAddress.isValid()) {
+        if (!rAddress.isValid() || rAddress.mPort == 0) {
             return krp::SO_ERR_INVAL;
         }
 
@@ -361,7 +376,7 @@ namespace krp {
             return SO_ERR_NXIO;
         }
 
-        if (!rAddress.isValid()) {
+        if (!rAddress.isValid() || rAddress.mPort == 0) {
             return krp::SO_ERR_INVAL;
         }
 

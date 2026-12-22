@@ -165,6 +165,7 @@ namespace krp {
         SO_ERR_XDEV = -78,
 
         SO_ERR_RETRY_STARTUP = -112,
+        SO_ERR_LINK_UP_TIMEOUT = -121,
         SO_ERR_FATAL = static_cast< int >(0x80000000),
     };
 
